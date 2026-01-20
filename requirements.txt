@@ -1,0 +1,10 @@
+langgraph
+langchain
+langchain-google-genai
+yfinance
+pandas
+pydantic
+python-dotenv
+termcolor
+streamlit
+watchdog
