@@ -1,6 +1,6 @@
 # 📈 FUW Multi-Agent Stock Analysis Framework v2
 
-A sophisticated, multi-agent AI system for deep financial analysis of publicly traded companies. Built with **LangGraph**, **Gemini 2.5 Flash**, and **Streamlit**, this framework employs a council of specialized AI personas to generate comprehensive investment memos.
+A sophisticated, multi-agent AI system for deep financial analysis of publicly traded companies. Built with **LangGraph**, **Gemini 3.0 Flash**, and **Streamlit**, this framework employs a council of specialized AI personas to generate comprehensive investment memos.
 
 ---
 
