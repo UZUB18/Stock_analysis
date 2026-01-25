@@ -25,6 +25,11 @@
         let agentScopeTimer = null;
         const heroSpinner = document.getElementById('heroSpinner');
         const heroLoadingText = document.getElementById('heroLoadingText');
+        const qualitativeDimensionsEl = document.getElementById('qualitativeDimensions');
+        const qualitativeUnfairAdvantageEl = document.getElementById('qualitativeUnfairAdvantage');
+        const ruleOf40SummaryEl = document.getElementById('ruleOf40Summary');
+        const heroStatusEl = document.getElementById('heroStatus');
+        let heroTimelineTimer = null;
 
         // Agent colors for status
         const agentColors = {
@@ -181,6 +186,11 @@
             if (heroLoadingText) {
                 heroLoadingText.textContent = 'Running analysis...';
             }
+            if (heroStatusEl) {
+                heroStatusEl.innerHTML = '';
+                logHeroStatus('Initializing multi-agent workflow...');
+                startHeroTimeline();
+            }
             
             document.getElementById('globalSentiment').textContent = 'Analyzing...';
             document.getElementById('globalSentiment').className = 'text-primary font-serif italic text-lg font-medium';
@@ -196,6 +206,12 @@
             document.getElementById('healthBar').style.width = '0%';
             const ts = document.getElementById('dataTimestamp');
             if (ts) ts.textContent = '--';
+            if (qualitativeDimensionsEl) qualitativeDimensionsEl.innerHTML = '';
+            if (qualitativeUnfairAdvantageEl) {
+                qualitativeUnfairAdvantageEl.classList.add('hidden');
+                qualitativeUnfairAdvantageEl.textContent = '';
+            }
+            if (ruleOf40SummaryEl) ruleOf40SummaryEl.textContent = '';
         }
 
         // Mode toggle
@@ -264,6 +280,7 @@
                 console.error('SSE Error:', error);
                 eventSource.close();
                 state.isAnalyzing = false;
+                stopHeroTimeline();
             };
 
             eventSource.addEventListener('complete', (event) => {
@@ -278,6 +295,7 @@
                 addChatMessage('ai', `<span class="text-accent">Analysis Error:</span> ${data.message}`);
                 eventSource.close();
                 state.isAnalyzing = false;
+                stopHeroTimeline();
             });
         }
 
@@ -314,6 +332,13 @@
 
             // Log ping
             logAgentPing(agent, status);
+            if (agent) {
+                const label = agent.charAt(0).toUpperCase() + agent.slice(1);
+                const msg = status === 'complete'
+                    ? `${label} agent completed its pass.`
+                    : `${label} agent is running analysis...`;
+                logHeroStatus(msg);
+            }
         }
 
         function logAgentPing(agent, status) {
@@ -324,6 +349,54 @@
             agentLog.prepend(entry);
             while (agentLog.children.length > 6) {
                 agentLog.removeChild(agentLog.lastChild);
+            }
+        }
+
+        function logHeroStatus(message) {
+            if (!heroStatusEl) return;
+            const entry = document.createElement('div');
+            entry.className = 'fade-rise';
+            entry.textContent = message;
+            heroStatusEl.prepend(entry);
+            setTimeout(() => entry.classList.add('fade-out'), 3200);
+            setTimeout(() => entry.remove(), 3800);
+            while (heroStatusEl.children.length > 5) {
+                heroStatusEl.removeChild(heroStatusEl.lastChild);
+            }
+        }
+
+        function startHeroTimeline() {
+            stopHeroTimeline();
+            const steps = [
+                'Booting orchestration layer...',
+                'Parsing filings and market feeds...',
+                'Normalizing financial statements...',
+                'Computing forensic ratios...',
+                'Scanning competitive signals...',
+                'Stress-testing the bear case...',
+                'Synthesizing investment thesis...',
+                'Calibrating recommendation confidence...',
+                'Packaging executive briefing...'
+            ];
+            let idx = 0;
+            heroTimelineTimer = setInterval(() => {
+                if (!state.isAnalyzing) {
+                    stopHeroTimeline();
+                    return;
+                }
+                if (idx < steps.length) {
+                    logHeroStatus(steps[idx]);
+                    idx += 1;
+                } else {
+                    logHeroStatus('Continuing deep-dive validation...');
+                }
+            }, 1800);
+        }
+
+        function stopHeroTimeline() {
+            if (heroTimelineTimer) {
+                clearInterval(heroTimelineTimer);
+                heroTimelineTimer = null;
             }
         }
 
@@ -370,12 +443,23 @@
                     return;
                 }
 
+                let metadata = {};
+                try {
+                    metadata = details.metadata ? JSON.parse(details.metadata) : {};
+                } catch (_) {
+                    metadata = {};
+                }
+
                 const data = {
                     ticker: details.ticker,
                     health_score: details.health_score ?? 50,
                     computed_metrics: {},
                     forensic_flags: [],
                     qualitative_report: '',
+                    qualitative_dimensions: Array.isArray(metadata.qualitative_dimensions) ? metadata.qualitative_dimensions : null,
+                    qualitative_unfair_advantage: typeof metadata.qualitative_unfair_advantage === 'string' ? metadata.qualitative_unfair_advantage : null,
+                    growth_drivers: Array.isArray(metadata.growth_drivers) ? metadata.growth_drivers : null,
+                    skeptic_alerts: Array.isArray(metadata.skeptic_alerts) ? metadata.skeptic_alerts : null,
                     bear_thesis: '',
                     final_verdict: details.final_report || 'No report stored for this run.',
                     run_date: details.run_date,
@@ -419,6 +503,7 @@
         function handleAnalysisComplete(data, options = {}) {
             const { silent = false } = options;
             state.analysisData = data;
+            stopHeroTimeline();
             
             // Update hero panel
             document.getElementById('heroLoading').classList.add('hidden');
@@ -447,6 +532,7 @@
             const verdict = extractVerdict(data.final_verdict);
             document.getElementById('mainRecommendation').textContent = verdict.title;
             document.getElementById('mainSummary').innerHTML = verdict.summary;
+            updateLandscapeHighlights(data);
 
             // Set metrics
             document.getElementById('healthScore').textContent = healthScore;
@@ -484,6 +570,9 @@
             document.getElementById('healthBar').className = `h-full transition-all duration-1000 ${isBullish ? 'bg-primary/70' : healthScore >= 40 ? 'bg-accent/70' : 'bg-secondary/70'}`;
             document.getElementById('ruleOf40').textContent = metrics.rule_of_40 ? `${metrics.rule_of_40.toFixed(1)}` : '--';
 
+            // Qualitative dimensions (under donut, next to Rule of 40)
+            renderQualitativeDimensions(data?.qualitative_dimensions, data?.qualitative_unfair_advantage);
+
             // Update growth drivers
             updateGrowthDrivers(data);
 
@@ -513,6 +602,112 @@
             if (!silent) {
                 state.chatHistory = [];
             }
+        }
+
+        function updateLandscapeHighlights(data) {
+            const thesisEl = document.getElementById('thesisHighlights');
+            const riskEl = document.getElementById('riskHighlights');
+            if (!thesisEl || !riskEl) return;
+
+            const report = (data?.final_verdict || '').toString();
+            const qualitative = (data?.qualitative_report || '').toString();
+            const risks = Array.isArray(data?.forensic_flags) ? data.forensic_flags : [];
+            const bear = data?.bear_thesis;
+
+            const thesisSentences = extractSentences(report, 6)
+                .concat(extractSentences(qualitative, 4))
+                .filter(s => !isRedundantHeader(s));
+            const thesisList = thesisSentences.length ? thesisSentences.slice(0, 3) : ['Summary will appear after analysis completes.'];
+
+            const riskItems = [];
+            risks.slice(0, 3).forEach(r => riskItems.push(r));
+            if (Array.isArray(bear)) {
+                bear.slice(0, 2).forEach((shot) => {
+                    if (shot?.trigger_event) {
+                        riskItems.push(`${shot.trigger_event}: ${shot.description || ''}`.trim());
+                    }
+                });
+            } else if (typeof bear === 'string') {
+                extractSentences(bear, 2).forEach(r => riskItems.push(r));
+            }
+            if (!riskItems.length) {
+                riskItems.push('No critical red flags surfaced; monitor execution and competitive pressures.');
+            }
+
+            thesisEl.textContent = thesisList.join(' ');
+            riskEl.textContent = riskItems.slice(0, 2).join(' ');
+        }
+
+        function extractSentences(text, limit = 3) {
+            if (!text) return [];
+            const cleaned = text.replace(/[#*_`]/g, ' ').replace(/\s+/g, ' ').trim();
+            const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
+            return sentences.slice(0, limit);
+        }
+
+        function isRedundantHeader(sentence) {
+            const s = sentence.toLowerCase();
+            return s.includes('investment memo') || s.includes('executive summary') || s.includes('date:') || s.includes('from:') || s.includes('to:');
+        }
+
+        function renderQualitativeDimensions(items, unfairAdvantage) {
+            const safe = Array.isArray(items) && items.length ? items : [
+                { dimension: 'Durability', thesis_label: 'Awaiting signal', metric_integration: '—', explanation: '—' },
+                { dimension: 'Execution', thesis_label: 'Awaiting signal', metric_integration: '—', explanation: '—' },
+                { dimension: 'Relevance', thesis_label: 'Awaiting signal', metric_integration: '—', explanation: '—' },
+                { dimension: 'Context', thesis_label: 'Awaiting signal', metric_integration: '—', explanation: '—' }
+            ];
+
+            if (ruleOf40SummaryEl) {
+                const summary = safe.slice(0, 4).map((row) => {
+                    const d = (row?.dimension ?? '').toString();
+                    const mi = (row?.metric_integration ?? row?.metricIntegration ?? '').toString();
+                    return `${d}: ${mi || '—'}`;
+                }).join(' · ');
+                ruleOf40SummaryEl.textContent = summary ? `— ${summary}` : '';
+            }
+
+            if (!qualitativeDimensionsEl) return;
+
+            qualitativeDimensionsEl.innerHTML = safe.slice(0, 4).map((row) => {
+                const d = (row?.dimension ?? '').toString();
+                const thesis = (row?.thesis_label ?? row?.thesisLabel ?? '').toString();
+                const mi = (row?.metric_integration ?? row?.metricIntegration ?? '').toString();
+                const ex = (row?.explanation ?? '').toString();
+                const warn = (row?.warning ?? '').toString();
+
+                const warningHtml = warn ? `<div class="mt-1 text-[11px] font-semibold text-secondary">${escapeHtml(warn)}</div>` : '';
+
+                return `
+                    <div class="space-y-1">
+                        <div class="text-[11px] uppercase tracking-widest text-gray-400">${escapeHtml(d || '—')}</div>
+                        <div class="text-sm font-semibold text-gray-900 dark:text-white">${escapeHtml(thesis || '—')}</div>
+                        <div class="text-xs text-gray-600 dark:text-gray-300">${escapeHtml(mi || '—')}</div>
+                        ${warningHtml}
+                    </div>
+                `;
+            }).join('');
+
+            if (qualitativeUnfairAdvantageEl) {
+                const ua = (typeof unfairAdvantage === 'string' && unfairAdvantage.trim().length) ? unfairAdvantage.trim() : '';
+                if (ua) {
+                    qualitativeUnfairAdvantageEl.classList.remove('hidden');
+                    qualitativeUnfairAdvantageEl.innerHTML = `<span class="text-gray-400 font-semibold">Unfair Advantage:</span> ${escapeHtml(ua.replace(/^Unfair Advantage:\\s*/i, ''))}`;
+                } else {
+                    qualitativeUnfairAdvantageEl.classList.add('hidden');
+                    qualitativeUnfairAdvantageEl.textContent = '';
+                }
+            }
+
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#39;');
         }
 
         // Extract verdict from final report
@@ -570,96 +765,110 @@
         // Update growth drivers panel
         function updateGrowthDrivers(data) {
             const container = document.getElementById('growthDrivers');
-            const qualitative = data.qualitative_report || '';
-            
-            // Extract positive insights
-            const drivers = [];
-            
-            if (data.computed_metrics?.roic > 10) {
-                drivers.push({
-                    icon: 'trending_up',
-                    iconBg: 'border-gray-400',
-                    iconColor: 'text-primary',
-                    title: 'Strong Returns on Capital',
-                    description: `ROIC of ${data.computed_metrics.roic}% indicates efficient capital deployment and competitive advantage.`
-                });
-            }
-            
-            if (data.computed_metrics?.rule_of_40 > 40) {
-                drivers.push({
-                    icon: 'rocket_launch',
-                    iconBg: 'border-gray-400',
-                    iconColor: 'text-accent',
-                    title: 'Rule of 40 Exceeded',
-                    description: `Combined growth and profitability score of ${data.computed_metrics.rule_of_40.toFixed(1)} signals high-quality growth.`
-                });
-            }
+            if (!container) return;
 
-            if (drivers.length === 0) {
-                drivers.push({
-                    icon: 'analytics',
-                    iconBg: 'border-gray-400',
-                    iconColor: 'text-primary',
-                    title: 'Analysis Insights',
-                    description: 'Review the full memo for detailed growth drivers and opportunities.'
-                });
-            }
+            const fromAgent = Array.isArray(data.growth_drivers) && data.growth_drivers.length
+                ? data.growth_drivers
+                : null;
 
-            container.innerHTML = drivers.map(d => `
-                <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-4 rounded-xl flex gap-4 items-start">
-                    <div class="w-8 h-8 rounded-full border ${d.iconBg} flex items-center justify-center flex-shrink-0 text-gray-600 dark:text-gray-300 ${d.iconColor}">
-                        <span class="material-symbols-outlined ${d.iconColor}">${d.icon}</span>
+            // Fallback (older runs)
+            const drivers = fromAgent || (() => {
+                const d = [];
+                const roic = data.computed_metrics?.roic;
+                const rule40 = data.computed_metrics?.rule_of_40;
+                if (typeof roic === 'number' && roic > 10) {
+                    d.push({ title: 'Strong Returns on Capital', metric: `ROIC: ${roic.toFixed(1)}%`, description: 'Efficient capital deployment and competitive advantage.', icon: 'trending_up', tone: 'primary' });
+                }
+                if (typeof rule40 === 'number' && rule40 > 40) {
+                    d.push({ title: 'Rule of 40 Exceeded', metric: `Rule of 40: ${rule40.toFixed(1)}`, description: 'Combined growth + profitability signals high-quality growth.', icon: 'rocket_launch', tone: 'accent' });
+                }
+                if (!d.length) {
+                    d.push({ title: 'Analysis Insights', metric: '', description: 'Review the full memo for detailed growth drivers and opportunities.', icon: 'analytics', tone: 'primary' });
+                }
+                return d;
+            })();
+
+            container.innerHTML = drivers.slice(0, 3).map((d) => {
+                const tone = (d?.tone || '').toString();
+                const icon = d?.icon || 'analytics';
+                const title = d?.title || 'Insight';
+                const metric = d?.metric || '';
+                const desc = d?.description || '';
+
+                const toneClasses =
+                    tone === 'accent' ? 'text-accent' :
+                    tone === 'secondary' ? 'text-secondary' :
+                    'text-primary';
+
+                return `
+                    <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-5 rounded-2xl flex gap-4 items-start">
+                        <div class="w-10 h-10 rounded-2xl bg-white/60 dark:bg-black/20 flex items-center justify-center flex-shrink-0">
+                            <span class="material-symbols-outlined ${toneClasses}">${escapeHtml(icon)}</span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-bold text-gray-900 dark:text-white">${escapeHtml(title)}</div>
+                            ${metric ? `<div class="text-xs font-semibold ${toneClasses} mt-1">${escapeHtml(metric)}</div>` : ''}
+                            ${desc ? `<div class="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-relaxed">${escapeHtml(desc)}</div>` : ''}
+                        </div>
                     </div>
-                    <div>
-                        <h4 class="text-sm font-bold text-gray-900 dark:text-white">${d.title}</h4>
-                        <p class="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-relaxed">${d.description}</p>
-                    </div>
-                </div>
-            `).join('');
+                `;
+            }).join('');
         }
 
         // Update skeptic's corner panel
         function updateSkepticCorner(data) {
             const container = document.getElementById('skepticContent');
-            const flags = data.forensic_flags || [];
-            const bearThesis = data.bear_thesis || '';
+            if (!container) return;
 
-            const risks = [];
+            const fromAgent = Array.isArray(data.skeptic_alerts) && data.skeptic_alerts.length
+                ? data.skeptic_alerts
+                : null;
 
-            // Add forensic flags as risks
-            flags.slice(0, 2).forEach(flag => {
-                risks.push({
+            const alerts = fromAgent || (() => {
+                const flags = Array.isArray(data.forensic_flags) ? data.forensic_flags : [];
+                const list = flags.slice(0, 2).map((flag) => ({
+                    title: (String(flag).split(':')[0] || 'Risk Detected').trim(),
+                    metric: '',
+                    description: String(flag),
                     icon: 'warning',
-                    iconBg: 'border-gray-400',
-                    iconColor: 'text-secondary',
-                    borderColor: '',
-                    title: flag.split(':')[0] || 'Risk Detected',
-                    description: flag
-                });
-            });
+                    tone: 'secondary'
+                }));
+                if (!list.length) {
+                    list.push({
+                        title: 'No Major Red Flags',
+                        metric: '',
+                        description: 'No critical risks surfaced; monitor execution and competitive pressures.',
+                        icon: 'verified_user',
+                        tone: 'neutral'
+                    });
+                }
+                return list;
+            })();
 
-            if (risks.length === 0) {
-                risks.push({
-                    icon: 'verified_user',
-                    iconBg: 'border-gray-400',
-                    iconColor: 'text-gray-500',
-                    borderColor: '',
-                    title: 'No Major Red Flags',
-                    description: 'The skeptic agent found no critical risks, but always maintain proper position sizing.'
-                });
-            }
+            container.innerHTML = alerts.slice(0, 3).map((r) => {
+                const tone = (r?.tone || '').toString();
+                const icon = r?.icon || 'warning';
+                const title = r?.title || 'Risk';
+                const metric = r?.metric || '';
+                const desc = r?.description || '';
 
-            container.innerHTML = risks.map(r => `
-                <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-4 rounded-xl flex gap-4 items-start">
-                    <div class="w-8 h-8 rounded-full border ${r.iconBg} flex items-center justify-center flex-shrink-0 text-gray-600 dark:text-gray-300 ${r.iconColor}">
-                        <span class="material-symbols-outlined text-sm ${r.iconColor}">${r.icon}</span>
+                const toneClasses =
+                    tone === 'neutral' ? 'text-gray-500' :
+                    'text-secondary';
+
+                return `
+                    <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-5 rounded-2xl flex gap-4 items-start">
+                        <div class="w-10 h-10 rounded-2xl bg-white/60 dark:bg-black/20 flex items-center justify-center flex-shrink-0">
+                            <span class="material-symbols-outlined ${toneClasses}">${escapeHtml(icon)}</span>
+                        </div>
+                        <div>
+                            <div class="text-sm font-bold text-gray-900 dark:text-white">${escapeHtml(title)}</div>
+                            ${metric ? `<div class="text-xs font-semibold ${toneClasses} mt-1">${escapeHtml(metric)}</div>` : ''}
+                            ${desc ? `<div class="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-relaxed">${escapeHtml(desc)}</div>` : ''}
+                        </div>
                     </div>
-                    <div>
-                        <h4 class="text-sm font-bold text-gray-900 dark:text-white">${r.title}</h4>
-                        <p class="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-relaxed">${r.description}</p>
-                    </div>
-                </div>
-            `).join('');
+                `;
+            }).join('');
         }
 
         // Add message to chat

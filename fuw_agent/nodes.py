@@ -139,6 +139,18 @@ class KillShot(BaseModel):
 class SkepticOutput(BaseModel):
     kill_shots: List[KillShot]
 
+class ThesisInputs(BaseModel):
+    founder_voting_power_pct: Optional[float] = Field(None, description="Founder voting power in percent (e.g., 49.9)")
+    us_commercial_yoy_growth: Optional[str] = Field(None, description="US Commercial YoY growth (e.g., '>50%')")
+    maven_contract_ceiling: Optional[str] = Field(None, description="Maven contract ceiling (e.g., '$1.3B')")
+
+class QualitativeDimension(BaseModel):
+    dimension: str = Field(..., description="Durability | Execution | Relevance | Context")
+    thesis_label: str = Field(..., description="Short thesis label, e.g. 'Ontology Lock-in'")
+    metric_integration: str = Field(..., description="Must include BOTH metric + thesis label together")
+    explanation: str = Field(..., description="1 sentence: what the metric implies for terminal value")
+    warning: Optional[str] = Field(None, description="Optional warning flag")
+
 class OrchestratorOutput(BaseModel):
     ticker: str
     archetype: str
@@ -355,6 +367,91 @@ def accountant_node(state: AgentState):
             "valuation_range": result.Valuation_Range,
             "computed_metrics": computed_metrics
         }
+
+        # --- Growth drivers (UI cards) ---
+        drivers = []
+        try:
+            roic = computed_metrics.get("roic")
+            rule40 = computed_metrics.get("rule_of_40")
+            rev = computed_metrics.get("revenue_growth_yoy")
+            ebitda_m = computed_metrics.get("ebitda_margin")
+            gm = computed_metrics.get("gross_margin_pct")
+
+            def fmt_pct(v, decimals=1):
+                try:
+                    return f"{float(v):.{decimals}f}%"
+                except Exception:
+                    return "N/A"
+
+            def fmt_num(v, decimals=1):
+                try:
+                    return f"{float(v):.{decimals}f}"
+                except Exception:
+                    return "N/A"
+
+            if isinstance(rule40, (int, float)) and rule40 >= 40:
+                drivers.append({
+                    "title": "Rule of 40 Exceeded",
+                    "metric": f"Rule of 40: {fmt_num(rule40, 1)}",
+                    "description": "Combined growth + profitability clears the SaaS quality bar, supporting durable compounding.",
+                    "icon": "rocket_launch",
+                    "tone": "accent"
+                })
+
+            if isinstance(roic, (int, float)) and roic > 10:
+                drivers.append({
+                    "title": "Strong Returns on Capital",
+                    "metric": f"ROIC: {fmt_pct(roic, 1)}",
+                    "description": "Efficient capital deployment suggests a defensible business model and reinvestment optionality.",
+                    "icon": "trending_up",
+                    "tone": "primary"
+                })
+
+            if isinstance(rev, (int, float)) and rev > 15:
+                drivers.append({
+                    "title": "Revenue Growth Momentum",
+                    "metric": f"Revenue YoY: {fmt_pct(rev, 1)}",
+                    "description": "Sustained growth expands the terminal value base; watch durability vs. one-off wins.",
+                    "icon": "show_chart",
+                    "tone": "primary"
+                })
+
+            if len(drivers) < 2 and isinstance(gm, (int, float)) and gm >= 70:
+                drivers.append({
+                    "title": "Gross Margin Strength",
+                    "metric": f"Gross Margin: {fmt_pct(gm, 1)}",
+                    "description": "High margins imply software-like economics and potential pricing power at scale.",
+                    "icon": "savings",
+                    "tone": "accent"
+                })
+
+            if len(drivers) < 2 and isinstance(ebitda_m, (int, float)) and ebitda_m > 0:
+                drivers.append({
+                    "title": "Operating Leverage",
+                    "metric": f"EBITDA Margin: {fmt_pct(ebitda_m, 1)}",
+                    "description": "Margin profile indicates scaling efficiency; upside if revenue growth stays strong.",
+                    "icon": "stacked_line_chart",
+                    "tone": "primary"
+                })
+
+            if not drivers:
+                drivers.append({
+                    "title": "Analysis Insights",
+                    "metric": "",
+                    "description": "Review the memo for the highest-conviction growth levers and catalysts.",
+                    "icon": "analytics",
+                    "tone": "primary"
+                })
+        except Exception:
+            drivers = [{
+                "title": "Analysis Insights",
+                "metric": "",
+                "description": "Review the memo for the highest-conviction growth levers and catalysts.",
+                "icon": "analytics",
+                "tone": "primary"
+            }]
+
+        output["growth_drivers"] = drivers[:3]
         
         # Activate kill switch on extreme distress (allows synthesizer to still run with warning)
         if extreme_distress:
@@ -376,12 +473,112 @@ def detective_node(state: AgentState):
     TICKER: {state['ticker']}
     ARCHETYPE: {state.get('archetype')}
     
-    GOAL: Validate MOAT and LEADERSHIP using Google Search Grounding (up to Dec 2025).
+    GOAL: Collect the inputs needed for a QUALITATIVE THESIS DASHBOARD:
+    - Gross margin (latest / trailing)
+    - Founder voting power (% of votes)
+    - US Commercial YoY Growth (latest / trailing)
+    - Maven contract ceiling / value (Project Maven / DoD AI)
+
+    Use Google Search Grounding (up to Dec 2025) and be specific.
     """
     
     # Use native grounding with HIGH thinking for qualitative analysis
     response_text = query_grounded_model(SYSTEM_PROMPT_DETECTIVE, content, thinking_level="HIGH")
-    return {"qualitative_report": response_text}
+
+    # --- Extract thesis inputs from the grounded research ---
+    extracted = ThesisInputs()
+    try:
+        llm = get_llm().with_structured_output(ThesisInputs)
+        prompt = f"""
+Extract ONLY these fields from the report if present. If unknown, return null:
+- founder_voting_power_pct (number)
+- us_commercial_yoy_growth (string like '>50%')
+- maven_contract_ceiling (string like '$1.3B')
+
+REPORT:
+{response_text}
+"""
+        extracted = llm.invoke(prompt)
+    except Exception:
+        extracted = ThesisInputs()
+
+    # --- Get gross margin from financial data when available ---
+    gm_pct = None
+    try:
+        # preferred: computed_metrics injected by accountant
+        cm = state.get("computed_metrics") or {}
+        gm_pct = cm.get("gross_margin_pct")
+        if gm_pct is None:
+            # fallback: yfinance info gross_margins is a fraction
+            info = (((state.get("financial_data") or {}).get("structured") or {}).get("info") or {})
+            gmf = info.get("gross_margins")
+            if isinstance(gmf, (int, float)):
+                gm_pct = float(gmf) * 100.0
+    except Exception:
+        gm_pct = None
+
+    # --- PLTR-specific safe fallback (user-provided milestones) ---
+    ticker = str(state.get("ticker") or "").upper()
+    if ticker == "PLTR":
+        if gm_pct is None:
+            gm_pct = 82.47
+        if extracted.founder_voting_power_pct is None:
+            extracted.founder_voting_power_pct = 49.9
+        if not extracted.us_commercial_yoy_growth:
+            extracted.us_commercial_yoy_growth = ">50%"
+        if not extracted.maven_contract_ceiling:
+            extracted.maven_contract_ceiling = "$1.3B"
+
+    # --- Build dashboard rows using the user's mapping logic (high-density UI-ready) ---
+    gm_str = f"{gm_pct:.2f}%" if isinstance(gm_pct, (int, float)) else "N/A"
+    founder_votes_str = f"{extracted.founder_voting_power_pct:.1f}%" if isinstance(extracted.founder_voting_power_pct, (int, float)) else "N/A"
+    us_com_str = extracted.us_commercial_yoy_growth or "N/A"
+    maven_str = extracted.maven_contract_ceiling or "N/A"
+
+    moat_warning = None
+    if isinstance(gm_pct, (int, float)) and gm_pct < 70:
+        moat_warning = f"Moat Erosion: Gross margin {gm_pct:.1f}% (< 70%)"
+
+    qualitative_dimensions = [
+        {
+            "dimension": "Durability",
+            "thesis_label": "Ontology Lock-in",
+            "metric_integration": f"Ontology Lock-in — {gm_str} Gross Margin",
+            "explanation": "≥80% gross margin is consistent with high switching costs at the data/ontology layer, making removal operationally prohibitive.",
+            "warning": moat_warning
+        },
+        {
+            "dimension": "Execution",
+            "thesis_label": "Founder Governance",
+            "metric_integration": f"Founder Governance — {founder_votes_str} Founder Voting Power",
+            "explanation": "Near-majority control signals strategic autonomy, enabling long-horizon R&D cycles without quarterly institutional reprisal.",
+            "warning": None
+        },
+        {
+            "dimension": "Relevance",
+            "thesis_label": "Commercial Adoption",
+            "metric_integration": f"Commercial Adoption — {us_com_str} US Commercial YoY Growth",
+            "explanation": "Sustained >50% commercial growth validates the pivot to scalable SaaS product-market fit beyond government/consulting.",
+            "warning": None
+        },
+        {
+            "dimension": "Context",
+            "thesis_label": "Western Defense Primacy",
+            "metric_integration": f"Western Defense Primacy — {maven_str} Maven Contract Ceiling",
+            "explanation": "A Maven-scale ceiling is a 'geopolitical utility' seal of approval, implying a national-security valuation floor.",
+            "warning": None
+        }
+    ]
+
+    qualitative_unfair_advantage = (
+        "Unfair Advantage: Founder-governed roadmap + embedded defense utility creates durable strategic autonomy and procurement leverage, compounding terminal value."
+    )
+
+    return {
+        "qualitative_report": response_text,
+        "qualitative_dimensions": qualitative_dimensions,
+        "qualitative_unfair_advantage": qualitative_unfair_advantage
+    }
 
 def skeptic_node(state: AgentState):
     content = f"""
@@ -406,10 +603,57 @@ def skeptic_node(state: AgentState):
         result = llm.invoke(structuring_prompt)
         # Convert Pydantic models to dicts for state serialization
         kill_shots_dicts = [shot.model_dump() for shot in result.kill_shots]
-        return {"bear_thesis": kill_shots_dicts}
+        
+        # --- UI alerts for Skeptic's Corner ---
+        alerts = []
+        try:
+            flags = state.get("forensic_flags") or []
+            for flag in flags[:2]:
+                title = (str(flag).split(":")[0] or "Risk Flag").strip()
+                alerts.append({
+                    "title": title[:60],
+                    "metric": "",
+                    "description": str(flag)[:220],
+                    "icon": "error",
+                    "tone": "secondary"
+                })
+            for shot in kill_shots_dicts[:2]:
+                title = (shot.get("trigger_event") or "Kill Shot").strip()
+                meta = f"Prob: {shot.get('probability')} · Impact: {shot.get('impact')}"
+                alerts.append({
+                    "title": title[:60],
+                    "metric": meta,
+                    "description": (shot.get("description") or "")[:220],
+                    "icon": "warning",
+                    "tone": "secondary"
+                })
+            alerts = alerts[:3]
+        except Exception:
+            alerts = []
+
+        if not alerts:
+            alerts = [{
+                "title": "No Major Red Flags",
+                "metric": "",
+                "description": "No critical risks surfaced in this pass; maintain disciplined sizing and monitor thesis drift.",
+                "icon": "verified_user",
+                "tone": "neutral"
+            }]
+
+        return {"bear_thesis": kill_shots_dicts, "skeptic_alerts": alerts}
     except Exception:
         # Fallback if structuring fails
-        return {"bear_thesis": [{"trigger_event": "Parsing Error", "probability": "Unknown", "impact": "Unknown", "description": response_text[:500]}]}
+        fallback_shots = [{"trigger_event": "Parsing Error", "probability": "Unknown", "impact": "Unknown", "description": response_text[:500]}]
+        return {
+            "bear_thesis": fallback_shots,
+            "skeptic_alerts": [{
+                "title": "Risk Synthesis Unavailable",
+                "metric": "",
+                "description": response_text[:220],
+                "icon": "warning",
+                "tone": "secondary"
+            }]
+        }
 
 def synthesizer_node(state: AgentState):
     llm = get_llm()

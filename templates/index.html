@@ -76,6 +76,9 @@
         @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
         @keyframes spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .spin-slow { animation: spin-slow 2s linear infinite; }
+        @keyframes fade-rise { 0% { opacity: 0; transform: translateY(6px); } 100% { opacity: 1; transform: translateY(0); } }
+        .fade-rise { animation: fade-rise 0.35s ease-out; }
+        .fade-out { opacity: 0; transform: translateY(-4px); transition: opacity 0.4s ease, transform 0.4s ease; }
     </style>
 </head>
 <body class="bg-background-light dark:bg-background-dark text-gray-800 dark:text-gray-200 font-sans h-screen flex overflow-hidden selection:bg-primary selection:text-white transition-colors duration-300">
@@ -149,6 +152,7 @@
                 <div id="heroLoading" class="relative z-10 flex flex-col items-center justify-center h-full text-sm text-gray-500">
                     <div id="heroSpinner" class="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mb-4"></div>
                     <p id="heroLoadingText">Enter a ticker to begin analysis.</p>
+                    <div id="heroStatus" class="mt-4 space-y-2 text-xs text-gray-500 max-w-md"></div>
                 </div>
                 <div id="heroContent" class="hidden relative z-10">
                     <div class="flex items-center gap-2 text-[#7D9078] mb-4 text-xs font-bold tracking-widest uppercase">
@@ -157,6 +161,16 @@
                     </div>
                     <h3 id="mainRecommendation" class="font-display text-4xl lg:text-5xl text-gray-900 dark:text-white mb-6 leading-tight">---</h3>
                     <p id="mainSummary" class="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">---</p>
+                    <div id="mainLandscape" class="mt-4 space-y-3 text-sm text-gray-600 dark:text-gray-300">
+                        <div>
+                            <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-1">Thesis Highlights</div>
+                            <div id="thesisHighlights" class="leading-relaxed"></div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-1">Risks &amp; Watchpoints</div>
+                            <div id="riskHighlights" class="leading-relaxed"></div>
+                        </div>
+                    </div>
                 </div>
                 <div id="heroMetrics" class="hidden grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-gray-600 dark:text-gray-300 border-t border-gray-200 dark:border-gray-700 pt-6 mt-6">
                     <div>
@@ -186,17 +200,20 @@
                         <span id="sentimentLabel" class="text-[10px] font-bold text-primary uppercase tracking-widest mt-1">Neutral</span>
                     </div>
                 </div>
-                <div class="w-full space-y-3 mt-6">
-                    <div class="flex justify-between items-center text-xs border-b border-gray-200 dark:border-gray-700 pb-2">
-                        <span class="text-gray-500">Financial Health</span>
-                        <span id="financialHealth" class="font-bold text-gray-900 dark:text-white">--</span>
-                    </div>
-                    <div class="w-full h-1 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-                        <div id="healthBar" class="h-full w-0 bg-primary/70 transition-all duration-1000"></div>
-                    </div>
-                    <div class="flex justify-between items-center text-xs">
-                        <span class="text-gray-500">Rule of 40</span>
-                        <span id="ruleOf40" class="font-bold text-gray-900 dark:text-white">--</span>
+                <div class="w-full mt-6 grid grid-cols-1 gap-4 items-start text-left">
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center text-xs border-b border-gray-200 dark:border-gray-700 pb-2">
+                            <span class="text-gray-500">Financial Health</span>
+                            <span id="financialHealth" class="font-bold text-gray-900 dark:text-white">--</span>
+                        </div>
+                        <div class="w-full h-1 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                            <div id="healthBar" class="h-full w-0 bg-primary/70 transition-all duration-1000"></div>
+                        </div>
+                        <div class="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
+                            <span class="text-gray-500">Rule of 40:</span>
+                            <span id="ruleOf40" class="font-bold text-gray-900 dark:text-white">--</span>
+                            <span id="ruleOf40Summary" class="ml-2 text-gray-600 dark:text-gray-400"></span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -286,9 +303,14 @@
             </div>
 
             <div id="growthPanel" class="col-span-12 md:col-span-6 bg-surface-light dark:bg-surface-dark rounded-3xl p-6 shadow-soft border border-white dark:border-gray-800">
-                <div class="flex items-center gap-2 mb-4 text-primary font-semibold">
-                    <span class="material-symbols-outlined">trending_up</span>
-                    <h4 class="text-sm uppercase tracking-wide">Growth Drivers</h4>
+                <div class="flex items-start justify-between gap-4 mb-4">
+                    <div class="flex items-center gap-2 text-primary font-semibold">
+                        <span class="material-symbols-outlined">trending_up</span>
+                        <h4 class="text-sm uppercase tracking-wide">Growth Drivers</h4>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-[10px] uppercase tracking-widest text-primary font-bold">
+                        Verified by Accountant
+                    </span>
                 </div>
                 <div id="growthDrivers" class="space-y-4">
                     <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-4 rounded-xl flex gap-4 items-start">
@@ -304,9 +326,14 @@
             </div>
 
             <div id="skepticPanel" class="col-span-12 md:col-span-6 bg-surface-light dark:bg-surface-dark rounded-3xl p-6 shadow-soft border border-white dark:border-gray-800">
-                <div class="flex items-center gap-2 mb-4 text-secondary font-semibold">
-                    <span class="material-symbols-outlined">warning</span>
-                    <h4 class="text-sm uppercase tracking-wide">Skeptic's Corner</h4>
+                <div class="flex items-start justify-between gap-4 mb-4">
+                    <div class="flex items-center gap-2 text-secondary font-semibold">
+                        <span class="material-symbols-outlined">warning</span>
+                        <h4 class="text-sm uppercase tracking-wide">Skeptic's Corner</h4>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-secondary/10 border border-secondary/20 text-[10px] uppercase tracking-widest text-secondary font-bold">
+                        Verified by Skeptic
+                    </span>
                 </div>
                 <div id="skepticContent" class="space-y-4">
                     <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-4 rounded-xl flex gap-4 items-start">

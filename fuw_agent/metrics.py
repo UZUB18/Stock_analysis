@@ -220,6 +220,7 @@ def compute_all_metrics(financials: Dict[str, Any]) -> Dict[str, Any]:
         "accruals": None,
         "revenue_growth_yoy": None,
         "ebitda_margin": None,
+        "gross_margin_pct": None,
         "computation_errors": []
     }
     
@@ -247,6 +248,19 @@ def compute_all_metrics(financials: Dict[str, Any]) -> Dict[str, Any]:
         ocf = cashflow.get("Operating Cash Flow", [None])[0] if isinstance(cashflow.get("Operating Cash Flow"), list) else cashflow.get("Operating Cash Flow")
         
         market_cap = info.get("marketCap")
+
+        # Gross margin (prefer yfinance 'gross_margins' in info; it is typically a fraction)
+        try:
+            gross_margins = info.get("gross_margins")
+            if isinstance(gross_margins, (int, float)):
+                result["gross_margin_pct"] = float(gross_margins) * 100.0
+            else:
+                # fallback: compute from income statement when available
+                gp = income.get("Gross Profit", [None])[0] if isinstance(income.get("Gross Profit"), list) else income.get("Gross Profit")
+                if gp is not None and revenue:
+                    result["gross_margin_pct"] = (float(gp) / float(revenue)) * 100.0
+        except Exception:
+            pass
         
         # Calculate Revenue Growth
         result["revenue_growth_yoy"] = calculate_revenue_growth(revenue, prior_revenue)

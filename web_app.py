@@ -141,9 +141,13 @@ def run_analysis_thread(ticker, q, mode="deep"):
     health_score = None
     final_result = None
     computed_metrics = None
+    growth_drivers = None
     forensic_flags = []
     qualitative_report = None
+    qualitative_dimensions = None
+    qualitative_unfair_advantage = None
     bear_thesis = None
+    skeptic_alerts = None
     
     try:
         # Cosmetic UI pacing (does not change model behavior)
@@ -163,14 +167,18 @@ def run_analysis_thread(ticker, q, mode="deep"):
                         health_score = agent_output.get("health_score")
                         computed_metrics = agent_output.get("computed_metrics", {})
                         forensic_flags = agent_output.get("forensic_flags", [])
+                        growth_drivers = agent_output.get("growth_drivers")
                     
                     # Qualitative report from detective
                     if agent_name == "detective":
                         qualitative_report = agent_output.get("qualitative_report", "")
+                        qualitative_dimensions = agent_output.get("qualitative_dimensions")
+                        qualitative_unfair_advantage = agent_output.get("qualitative_unfair_advantage")
                     
                     # Bear thesis from skeptic
                     if agent_name == "skeptic":
                         bear_thesis = agent_output.get("bear_thesis", "")
+                        skeptic_alerts = agent_output.get("skeptic_alerts")
                     
                     # Final verdict from synthesizer
                     if agent_name == "synthesizer":
@@ -189,6 +197,14 @@ def run_analysis_thread(ticker, q, mode="deep"):
         # Calculate duration
         duration = f"{time.time() - run_start:.1f}s"
         metadata["duration"] = duration
+        if qualitative_dimensions:
+            metadata["qualitative_dimensions"] = qualitative_dimensions
+        if qualitative_unfair_advantage:
+            metadata["qualitative_unfair_advantage"] = qualitative_unfair_advantage
+        if growth_drivers:
+            metadata["growth_drivers"] = growth_drivers
+        if skeptic_alerts:
+            metadata["skeptic_alerts"] = skeptic_alerts
         
         # Determine verdict category
         verdict_text = None
@@ -209,9 +225,13 @@ def run_analysis_thread(ticker, q, mode="deep"):
             'ticker': ticker,
             'health_score': health_score,
             'computed_metrics': computed_metrics,
+            'growth_drivers': growth_drivers,
             'forensic_flags': forensic_flags,
             'qualitative_report': qualitative_report,
+            'qualitative_dimensions': qualitative_dimensions,
+            'qualitative_unfair_advantage': qualitative_unfair_advantage,
             'bear_thesis': bear_thesis,
+            'skeptic_alerts': skeptic_alerts,
             'final_verdict': final_result,
             'duration': duration,
             'verdict': verdict_text,
