@@ -192,6 +192,16 @@ streamlit run app.py
 
 The app will open in your browser at `http://localhost:8501`.
 
+### 5b. (Alternative) Run the Executive Briefing Web App (Flask + SSE)
+
+This repo also includes a standalone “Executive Briefing” dashboard with a modern multi-pane UI, real-time agent progress streaming (SSE), and run-history drawer.
+
+```bash
+python web_app.py
+```
+
+Then open `http://localhost:5000`.
+
 ### 6. (Alternative) Run CLI
 
 ```bash

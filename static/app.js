@@ -1,0 +1,698 @@
+﻿// Application State
+        const state = {
+            currentTicker: null,
+            analysisData: null,
+            selectedAgent: 'synthesizer',
+            chatHistory: [],
+            isAnalyzing: false,
+            analysisMode: 'deep'
+        };
+
+        // DOM Elements
+        const tickerForm = document.getElementById('tickerForm');
+        const tickerInput = document.getElementById('tickerInput');
+        const tickerDisplay = document.getElementById('tickerDisplay');
+        const chatContainer = document.getElementById('chatContainer');
+        const progressBar = document.getElementById('progressBar');
+        const drawerOverlay = document.getElementById('drawerOverlay');
+        const leftSidebar = document.getElementById('leftSidebar');
+        const rightSidebar = document.getElementById('rightSidebar');
+        const agentLog = document.getElementById('agentLog');
+
+        // Agent colors for status
+        const agentColors = {
+            orchestrator: '#ec4899',
+            gatherer: '#6366f1',
+            accountant: '#3b82f6',
+            detective: '#06b6d4',
+            skeptic: '#f97316',
+            synthesizer: '#10b981'
+        };
+
+        const agentLineMap = {
+            gatherer: 'line-orchestrator-gatherer',
+            accountant: 'line-orchestrator-accountant',
+            detective: 'line-orchestrator-detective',
+            skeptic: 'line-orchestrator-skeptic',
+            synthesizer: 'line-orchestrator-synthesizer'
+        };
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            tickerForm.addEventListener('submit', handleTickerSubmit);
+            document.getElementById('followUpForm').addEventListener('submit', handleFollowUpSubmit);
+            document.getElementById('historyBtn').addEventListener('click', openHistoryModal);
+
+            // Mobile drawers
+            document.getElementById('openLeftSidebar')?.addEventListener('click', () => openDrawer('left'));
+            document.getElementById('openRightSidebar')?.addEventListener('click', () => openDrawer('right'));
+            drawerOverlay?.addEventListener('click', closeDrawers);
+
+            // Defaults
+            setAnalysisMode('deep');
+
+            // Escape to close overlays/modals
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                closeFollowUpModal();
+                closeReportModal();
+                closeHistoryModal();
+                closeDrawers();
+            });
+        });
+
+        // Handle ticker form submission
+        async function handleTickerSubmit(e) {
+            e.preventDefault();
+            const ticker = tickerInput.value.trim().toUpperCase();
+            if (!ticker || state.isAnalyzing) return;
+            await startAnalysis(ticker);
+        }
+
+        async function startAnalysis(ticker) {
+            state.currentTicker = ticker;
+            state.isAnalyzing = true;
+            tickerDisplay.textContent = ticker;
+            tickerInput.value = '';
+
+            // Close mobile drawers for a clean focus state
+            closeDrawers();
+
+            // Mode pill
+            const modePill = document.getElementById('modePill');
+            if (modePill) {
+                modePill.classList.remove('hidden');
+                modePill.textContent = state.analysisMode === 'fast' ? 'FAST' : 'DEEP';
+            }
+
+            // Add user message to chat
+            addChatMessage('user', `Analyze ${ticker} (${state.analysisMode.toUpperCase()} mode).`);
+
+            // Add AI processing message
+            addChatMessage('ai', `
+                <div class="flex items-center gap-2 mb-2 text-primary">
+                    <span class="material-symbols-outlined text-sm spin-slow">sync</span>
+                    <span class="text-xs font-mono">Initializing 6 Agents...</span>
+                </div>
+                Understood. Deploying the analysis framework for <span class="text-gray-900 dark:text-white font-bold">${ticker}</span>. Stand by for consolidated intelligence.
+            `);
+
+            // Reset UI
+            resetAnalysisUI();
+            
+            // Start analysis
+            try {
+                await runAnalysis(ticker);
+            } catch (error) {
+                addChatMessage('ai', `<span class="text-accent">Error during analysis:</span> ${error.message}`);
+                state.isAnalyzing = false;
+            }
+        }
+
+        // Reset UI for new analysis
+        function resetAnalysisUI() {
+            // Reset agent indicators
+            document.querySelectorAll('[id^="agent-"]').forEach(el => {
+                el.classList.remove('active');
+            });
+            document.querySelectorAll('.agent-line').forEach(line => line.classList.remove('active'));
+            if (agentLog) {
+                agentLog.innerHTML = '';
+            }
+
+            // Reset progress
+            progressBar.style.width = '0%';
+
+            // Reset panels
+            document.getElementById('heroLoading').classList.remove('hidden');
+            document.getElementById('heroContent').classList.add('hidden');
+            document.getElementById('heroMetrics').classList.add('hidden');
+            document.getElementById('heroPanel').classList.remove('sentiment-glow-bullish', 'sentiment-glow-bearish');
+            
+            document.getElementById('globalSentiment').textContent = 'Analyzing...';
+            document.getElementById('globalSentiment').className = 'text-primary font-serif italic text-lg font-medium';
+
+            // Reset sentiment circle
+            document.getElementById('sentimentCircle').style.strokeDashoffset = '283';
+            document.getElementById('sentimentCircle').className = 'text-secondary transition-all duration-1000';
+            document.getElementById('sentimentPercent').textContent = '--%';
+            document.getElementById('sentimentLabel').textContent = 'Analyzing';
+            document.getElementById('sentimentLabel').className = 'text-[10px] font-bold text-primary uppercase tracking-widest';
+
+            // Reset metrics
+            document.getElementById('healthBar').style.width = '0%';
+            const ts = document.getElementById('dataTimestamp');
+            if (ts) ts.textContent = '--';
+        }
+
+        // Mode toggle
+        function setAnalysisMode(mode) {
+            state.analysisMode = (mode === 'fast') ? 'fast' : 'deep';
+
+            const fastBtn = document.getElementById('modeFastBtn');
+            const deepBtn = document.getElementById('modeDeepBtn');
+
+            const selected = 'px-3 py-0.5 bg-white dark:bg-gray-600 shadow-sm rounded-full text-gray-900 dark:text-white font-bold';
+            const unselected = 'px-3 py-0.5 text-gray-500 cursor-pointer hover:text-gray-700 dark:hover:text-gray-300';
+
+            if (fastBtn && deepBtn) {
+                if (state.analysisMode === 'fast') {
+                    fastBtn.className = selected;
+                    deepBtn.className = unselected;
+                } else {
+                    deepBtn.className = selected;
+                    fastBtn.className = unselected;
+                }
+            }
+
+            const modePill = document.getElementById('modePill');
+            if (modePill && state.currentTicker) {
+                modePill.classList.remove('hidden');
+                modePill.textContent = state.analysisMode === 'fast' ? 'FAST' : 'DEEP';
+            }
+        }
+
+        // Mobile drawers
+        function openDrawer(which) {
+            if (!drawerOverlay || !leftSidebar || !rightSidebar) return;
+            drawerOverlay.classList.remove('hidden');
+
+            if (which === 'left') {
+                leftSidebar.classList.remove('-translate-x-[120%]');
+                leftSidebar.classList.add('translate-x-0');
+            } else {
+                rightSidebar.classList.remove('translate-x-[120%]');
+                rightSidebar.classList.add('translate-x-0');
+            }
+        }
+
+        function closeDrawers() {
+            if (!drawerOverlay || !leftSidebar || !rightSidebar) return;
+            drawerOverlay.classList.add('hidden');
+
+            // Only affects mobile (lg:* keeps the desktop layout intact)
+            leftSidebar.classList.add('-translate-x-[120%]');
+            leftSidebar.classList.remove('translate-x-0');
+
+            rightSidebar.classList.add('translate-x-[120%]');
+            rightSidebar.classList.remove('translate-x-0');
+        }
+
+        // Run the analysis
+        async function runAnalysis(ticker) {
+            const eventSource = new EventSource(`/api/analyze/${ticker}?mode=${encodeURIComponent(state.analysisMode)}`);
+            
+            eventSource.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                handleAgentUpdate(data);
+            };
+
+            eventSource.onerror = (error) => {
+                console.error('SSE Error:', error);
+                eventSource.close();
+                state.isAnalyzing = false;
+            };
+
+            eventSource.addEventListener('complete', (event) => {
+                const data = JSON.parse(event.data);
+                handleAnalysisComplete(data);
+                eventSource.close();
+                state.isAnalyzing = false;
+            });
+
+            eventSource.addEventListener('error', (event) => {
+                const data = JSON.parse(event.data);
+                addChatMessage('ai', `<span class="text-accent">Analysis Error:</span> ${data.message}`);
+                eventSource.close();
+                state.isAnalyzing = false;
+            });
+        }
+
+        // Handle individual agent updates
+        function handleAgentUpdate(data) {
+            const { agent, status, progress } = data;
+            
+            // Update agent network node
+            const agentEl = document.getElementById(`agent-${agent}`);
+            if (agentEl) {
+                agentEl.classList.add('active');
+                if (status === 'complete') {
+                    setTimeout(() => agentEl.classList.remove('active'), 1200);
+                }
+            }
+
+            // Highlight connection lines from orchestrator
+            const lineId = agentLineMap[agent];
+            const lineEl = lineId ? document.getElementById(lineId) : null;
+            if (lineEl) {
+                lineEl.classList.add('active');
+                if (status === 'complete') {
+                    setTimeout(() => lineEl.classList.remove('active'), 1400);
+                }
+            }
+
+            // Update progress bar
+            progressBar.style.width = `${progress}%`;
+
+            // Log ping
+            logAgentPing(agent, status);
+        }
+
+        function logAgentPing(agent, status) {
+            if (!agentLog) return;
+            const entry = document.createElement('div');
+            const label = agent ? agent.toUpperCase() : 'AGENT';
+            entry.innerHTML = `<span class="font-mono text-[10px] text-primary mr-2">${label}</span><span class="text-gray-300">${status === 'complete' ? 'completed' : 'active'}</span>`;
+            agentLog.prepend(entry);
+            while (agentLog.children.length > 6) {
+                agentLog.removeChild(agentLog.lastChild);
+            }
+        }
+
+        // Handle analysis complete
+        function handleAnalysisComplete(data) {
+            state.analysisData = data;
+            
+            // Update hero panel
+            document.getElementById('heroLoading').classList.add('hidden');
+            document.getElementById('heroContent').classList.remove('hidden');
+            document.getElementById('heroMetrics').classList.remove('hidden');
+
+            // Determine sentiment class
+            const healthScore = data.health_score || 50;
+            const isBullish = healthScore >= 60;
+            const heroPanel = document.getElementById('heroPanel');
+            
+            if (isBullish) {
+                heroPanel.classList.add('sentiment-glow-bullish');
+                document.getElementById('globalSentiment').textContent = 'High Conviction';
+                document.getElementById('globalSentiment').className = 'text-primary font-serif italic text-lg font-medium';
+            } else if (healthScore >= 40) {
+                document.getElementById('globalSentiment').textContent = 'Moderate';
+                document.getElementById('globalSentiment').className = 'text-accent font-serif italic text-lg font-medium';
+            } else {
+                heroPanel.classList.add('sentiment-glow-bearish');
+                document.getElementById('globalSentiment').textContent = 'High Risk';
+                document.getElementById('globalSentiment').className = 'text-secondary font-serif italic text-lg font-medium';
+            }
+
+            // Set main recommendation
+            const verdict = extractVerdict(data.final_verdict);
+            document.getElementById('mainRecommendation').textContent = verdict.title;
+            document.getElementById('mainSummary').innerHTML = verdict.summary;
+
+            // Set metrics
+            document.getElementById('healthScore').textContent = healthScore;
+            updateRiskRating(healthScore);
+
+            // Update sentiment circle
+            const sentimentPercent = Math.min(100, Math.max(0, healthScore));
+            const strokeOffset = 283 - (283 * sentimentPercent / 100);
+            const sentimentCircle = document.getElementById('sentimentCircle');
+            sentimentCircle.style.strokeDashoffset = strokeOffset;
+            
+            if (isBullish) {
+                sentimentCircle.classList.remove('text-secondary', 'text-accent');
+                sentimentCircle.classList.add('text-primary');
+                document.getElementById('sentimentLabel').textContent = 'Bullish';
+                document.getElementById('sentimentLabel').className = 'text-[10px] font-bold text-primary uppercase tracking-widest';
+            } else if (healthScore >= 40) {
+                sentimentCircle.classList.remove('text-secondary', 'text-primary');
+                sentimentCircle.classList.add('text-accent');
+                document.getElementById('sentimentLabel').textContent = 'Neutral';
+                document.getElementById('sentimentLabel').className = 'text-[10px] font-bold text-accent uppercase tracking-widest';
+            } else {
+                sentimentCircle.classList.remove('text-secondary', 'text-primary', 'text-accent');
+                sentimentCircle.classList.add('text-secondary');
+                document.getElementById('sentimentLabel').textContent = 'Bearish';
+                document.getElementById('sentimentLabel').className = 'text-[10px] font-bold text-secondary uppercase tracking-widest';
+            }
+            
+            document.getElementById('sentimentPercent').textContent = `${sentimentPercent}%`;
+
+            // Update additional metrics
+            const metrics = data.computed_metrics || {};
+            document.getElementById('financialHealth').textContent = healthScore >= 60 ? 'Strong' : healthScore >= 40 ? 'Moderate' : 'Weak';
+            document.getElementById('healthBar').style.width = `${sentimentPercent}%`;
+            document.getElementById('healthBar').className = `h-full transition-all duration-1000 ${isBullish ? 'bg-primary/70' : healthScore >= 40 ? 'bg-accent/70' : 'bg-secondary/70'}`;
+            document.getElementById('ruleOf40').textContent = metrics.rule_of_40 ? `${metrics.rule_of_40.toFixed(1)}` : '--';
+
+            // Update growth drivers
+            updateGrowthDrivers(data);
+
+            // Update skeptic's corner
+            updateSkepticCorner(data);
+
+            const ts = document.getElementById('dataTimestamp');
+            if (ts) {
+                const now = new Date();
+                ts.textContent = now.toLocaleString();
+            }
+
+            // Final chat message
+            addChatMessage('ai', `
+                Analysis complete for <span class="text-gray-900 dark:text-white font-bold">${state.currentTicker}</span>. 
+                Health Score: <span class="text-primary font-bold">${healthScore}/100</span>. 
+                <button onclick="openReportModal()" class="text-primary underline">View full memo →</button>
+            `);
+
+            // Store for follow-up
+            state.chatHistory = [];
+        }
+
+        // Extract verdict from final report
+        function extractVerdict(report) {
+            if (!report) return { title: 'Analysis Complete', summary: 'Review the detailed report for insights.' };
+            
+            // Try to extract a main recommendation
+            const buyMatch = /\b(BUY|STRONG BUY|ACCUMULATE)\b/i.test(report);
+            const holdMatch = /\b(HOLD|WATCH|NEUTRAL)\b/i.test(report);
+            const sellMatch = /\b(SELL|AVOID|REDUCE)\b/i.test(report);
+
+            let title = 'Analysis Complete';
+            if (buyMatch) title = 'Strategic Accumulation Advised';
+            else if (holdMatch) title = 'Hold & Monitor Recommended';
+            else if (sellMatch) title = 'Caution Recommended';
+
+            // Extract first substantive paragraph as summary
+            const paragraphs = report.split(/\n\n+/).filter(p => p.length > 50);
+            let summary = paragraphs[0] || report.substring(0, 300);
+            
+            // Clean up markdown
+            summary = summary.replace(/[#*_]/g, '').substring(0, 250);
+
+            return { title, summary };
+        }
+
+        // Update risk rating display
+        function updateRiskRating(healthScore) {
+            const container = document.getElementById('riskRating');
+            let rating, color, dots;
+
+            if (healthScore >= 70) {
+                rating = 'Low';
+                color = 'text-primary';
+                dots = 1;
+            } else if (healthScore >= 50) {
+                rating = 'Moderate';
+                color = 'text-accent';
+                dots = 2;
+            } else {
+                rating = 'High';
+                color = 'text-secondary';
+                dots = 3;
+            }
+
+            container.innerHTML = `
+                <span class="text-xl font-sans font-bold ${color}">${rating}</span>
+                <div class="flex gap-0.5">
+                    ${Array(dots).fill(`<div class="w-1.5 h-3 ${color.replace('text-', 'bg-')} rounded-full"></div>`).join('')}
+                    ${Array(3 - dots).fill('<div class="w-1.5 h-3 bg-black/10 rounded-full"></div>').join('')}
+                </div>
+            `;
+        }
+
+        // Update growth drivers panel
+        function updateGrowthDrivers(data) {
+            const container = document.getElementById('growthDrivers');
+            const qualitative = data.qualitative_report || '';
+            
+            // Extract positive insights
+            const drivers = [];
+            
+            if (data.computed_metrics?.roic > 10) {
+                drivers.push({
+                    icon: 'trending_up',
+                    iconBg: 'border-gray-400',
+                    iconColor: 'text-primary',
+                    title: 'Strong Returns on Capital',
+                    description: `ROIC of ${data.computed_metrics.roic}% indicates efficient capital deployment and competitive advantage.`
+                });
+            }
+            
+            if (data.computed_metrics?.rule_of_40 > 40) {
+                drivers.push({
+                    icon: 'rocket_launch',
+                    iconBg: 'border-gray-400',
+                    iconColor: 'text-accent',
+                    title: 'Rule of 40 Exceeded',
+                    description: `Combined growth and profitability score of ${data.computed_metrics.rule_of_40.toFixed(1)} signals high-quality growth.`
+                });
+            }
+
+            if (drivers.length === 0) {
+                drivers.push({
+                    icon: 'analytics',
+                    iconBg: 'border-gray-400',
+                    iconColor: 'text-primary',
+                    title: 'Analysis Insights',
+                    description: 'Review the full memo for detailed growth drivers and opportunities.'
+                });
+            }
+
+            container.innerHTML = drivers.map(d => `
+                <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-4 rounded-xl flex gap-4 items-start">
+                    <div class="w-8 h-8 rounded-full border ${d.iconBg} flex items-center justify-center flex-shrink-0 text-gray-600 dark:text-gray-300 ${d.iconColor}">
+                        <span class="material-symbols-outlined ${d.iconColor}">${d.icon}</span>
+                    </div>
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-900 dark:text-white">${d.title}</h4>
+                        <p class="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-relaxed">${d.description}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Update skeptic's corner panel
+        function updateSkepticCorner(data) {
+            const container = document.getElementById('skepticContent');
+            const flags = data.forensic_flags || [];
+            const bearThesis = data.bear_thesis || '';
+
+            const risks = [];
+
+            // Add forensic flags as risks
+            flags.slice(0, 2).forEach(flag => {
+                risks.push({
+                    icon: 'warning',
+                    iconBg: 'border-gray-400',
+                    iconColor: 'text-secondary',
+                    borderColor: '',
+                    title: flag.split(':')[0] || 'Risk Detected',
+                    description: flag
+                });
+            });
+
+            if (risks.length === 0) {
+                risks.push({
+                    icon: 'verified_user',
+                    iconBg: 'border-gray-400',
+                    iconColor: 'text-gray-500',
+                    borderColor: '',
+                    title: 'No Major Red Flags',
+                    description: 'The skeptic agent found no critical risks, but always maintain proper position sizing.'
+                });
+            }
+
+            container.innerHTML = risks.map(r => `
+                <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-4 rounded-xl flex gap-4 items-start">
+                    <div class="w-8 h-8 rounded-full border ${r.iconBg} flex items-center justify-center flex-shrink-0 text-gray-600 dark:text-gray-300 ${r.iconColor}">
+                        <span class="material-symbols-outlined text-sm ${r.iconColor}">${r.icon}</span>
+                    </div>
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-900 dark:text-white">${r.title}</h4>
+                        <p class="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-relaxed">${r.description}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Add message to chat
+        function addChatMessage(type, content) {
+            const quickCommands = chatContainer.querySelector('.mt-auto');
+            const bubble = document.createElement('div');
+            bubble.className = type === 'user' ? 'chat-bubble-user' : 'chat-bubble-ai';
+            bubble.innerHTML = content;
+            chatContainer.insertBefore(bubble, quickCommands);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        // Quick command shortcuts
+        function setQuickCommand(type) {
+            const commands = {
+                risk: 'What are the main risk factors?',
+                peers: 'How does this compare to peers?',
+                projection: 'What are the growth projections?'
+            };
+            if (state.currentTicker && state.analysisData) {
+                openFollowUpModal();
+                document.getElementById('followUpInput').value = commands[type];
+            }
+        }
+
+        // Follow-up modal functions
+        function openFollowUpModal() {
+            document.getElementById('followUpModal').classList.remove('hidden');
+        }
+
+        function closeFollowUpModal() {
+            document.getElementById('followUpModal').classList.add('hidden');
+        }
+
+        function selectAgent(agent) {
+            state.selectedAgent = agent;
+            document.querySelectorAll('.agent-btn').forEach(btn => {
+                if (btn.dataset.agent === agent) {
+                    btn.className = 'agent-btn px-3 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-xs text-primary';
+                } else {
+                    btn.className = 'agent-btn px-3 py-1.5 rounded-full border border-border-light dark:border-border-dark bg-white/70 text-xs';
+                }
+            });
+        }
+
+        async function handleFollowUpSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('followUpInput');
+            const question = input.value.trim();
+            if (!question || !state.analysisData) return;
+
+            input.value = '';
+            const chatEl = document.getElementById('followUpChat');
+
+            // Add user message
+            chatEl.innerHTML += `<div class="chat-bubble-user">${question}</div>`;
+
+            // Add loading
+            const loadingId = 'loading-' + Date.now();
+            chatEl.innerHTML += `<div id="${loadingId}" class="chat-bubble-ai"><span class="text-primary">Thinking...</span></div>`;
+            chatEl.scrollTop = chatEl.scrollHeight;
+
+            try {
+                const response = await fetch('/api/follow-up', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        agent: state.selectedAgent,
+                        ticker: state.currentTicker,
+                        question: question,
+                        context: state.analysisData.final_verdict,
+                        metrics: state.analysisData.computed_metrics
+                    })
+                });
+
+                const data = await response.json();
+                document.getElementById(loadingId).innerHTML = `
+                    <div class="text-xs text-primary font-bold mb-1">${state.selectedAgent.charAt(0).toUpperCase() + state.selectedAgent.slice(1)}</div>
+                    ${marked.parse(data.response)}
+                `;
+            } catch (error) {
+                document.getElementById(loadingId).innerHTML = `<span class="text-accent">Error: ${error.message}</span>`;
+            }
+
+            chatEl.scrollTop = chatEl.scrollHeight;
+        }
+
+        // Report modal
+        function openReportModal() {
+            if (!state.analysisData?.final_verdict) return;
+            document.getElementById('reportContent').innerHTML = marked.parse(state.analysisData.final_verdict);
+            document.getElementById('reportModal').classList.remove('hidden');
+        }
+
+        function closeReportModal() {
+            document.getElementById('reportModal').classList.add('hidden');
+        }
+
+        // History
+        async function openHistoryModal() {
+            closeDrawers();
+            document.getElementById('historyModal').classList.remove('hidden');
+            await loadHistory();
+        }
+
+        function closeHistoryModal() {
+            document.getElementById('historyModal').classList.add('hidden');
+        }
+
+        async function loadHistory() {
+            const listEl = document.getElementById('historyList');
+            if (!listEl) return;
+
+            listEl.innerHTML = `
+                <div class="p-4 rounded-2xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark shimmer">
+                    <p class="text-gray-500 text-sm">Loading history...</p>
+                </div>
+            `;
+
+            try {
+                const res = await fetch('/api/history?limit=50');
+                const runs = await res.json();
+
+                if (!Array.isArray(runs) || runs.length === 0) {
+                    listEl.innerHTML = `
+                        <div class="p-6 rounded-2xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark text-center">
+                            <p class="text-gray-500 font-bold">No runs yet</p>
+                            <p class="text-gray-500 text-sm mt-1">Run an analysis to populate history.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                listEl.innerHTML = runs.map((r) => {
+                    const verdict = (r.verdict || '—').toUpperCase();
+                    const score = (r.health_score ?? '--');
+                    const when = `${r.run_date || ''} ${r.run_time || ''}`.trim();
+                    const mode = (r.mode || 'Deep');
+
+                    const verdictColor =
+                        verdict.includes('BUY') ? 'text-primary' :
+                        verdict.includes('WATCH') || verdict.includes('HOLD') ? 'text-accent' :
+                        verdict.includes('AVOID') || verdict.includes('SELL') ? 'text-secondary' :
+                        'text-gray-500';
+
+                    return `
+                        <button class="w-full text-left p-4 rounded-2xl bg-surface-light dark:bg-surface-dark border border-border-light dark:border-border-dark hover:bg-white/70 dark:hover:bg-surface-dark transition-all" onclick="openHistoryRun(${r.id})">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-sans font-bold text-gray-900 dark:text-white tracking-tight">${r.ticker}</span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-widest border border-border-light dark:border-border-dark bg-white/70 dark:bg-gray-700 text-gray-700 dark:text-gray-200">${mode}</span>
+                                    </div>
+                                    <div class="text-xs text-gray-500 mt-1">${when}</div>
+                                </div>
+                                <div class="text-right flex-shrink-0">
+                                    <div class="text-xs font-bold ${verdictColor}">${verdict}</div>
+                                    <div class="text-xs text-gray-500 mt-1">Health: <span class="text-gray-900 dark:text-white font-bold">${score}</span></div>
+                                </div>
+                            </div>
+                        </button>
+                    `;
+                }).join('');
+            } catch (e) {
+                listEl.innerHTML = `
+                    <div class="p-6 rounded-2xl bg-accent/10 border border-accent/20">
+                        <p class="text-gray-900 dark:text-white font-bold">Couldn’t load history</p>
+                        <p class="text-gray-500 text-sm mt-1">${e.message}</p>
+                    </div>
+                `;
+            }
+        }
+
+        async function openHistoryRun(runId) {
+            try {
+                const res = await fetch(`/api/history/${runId}`);
+                const run = await res.json();
+                if (run?.error) throw new Error(run.error);
+
+                // Show report
+                document.getElementById('reportContent').innerHTML = marked.parse(run.final_report || 'No report stored for this run.');
+                document.getElementById('reportModal').classList.remove('hidden');
+
+                // Quick CTA to re-run
+                addChatMessage('ai', `Loaded prior memo for <span class="text-gray-900 dark:text-white font-bold">${run.ticker}</span>. <button onclick="startAnalysis('${run.ticker}')" class="text-primary underline">Re-run analysis →</button>`);
+            } catch (e) {
+                addChatMessage('ai', `<span class="text-accent">History Error:</span> ${e.message}`);
+            } finally {
+                closeHistoryModal();
+            }
+        }

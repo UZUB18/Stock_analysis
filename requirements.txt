@@ -1,6 +1,7 @@
 langgraph
 langchain
 langchain-google-genai
+google-genai
 yfinance
 pandas
 pydantic
@@ -8,3 +9,4 @@ python-dotenv
 termcolor
 streamlit
 watchdog
+flask

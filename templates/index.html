@@ -1,0 +1,415 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Strategic Intelligence Console V2</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+    <script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        primary: "#6B8E6B",
+                        secondary: "#D97757",
+                        accent: "#D6AD60",
+                        "background-light": "#F0EFEC",
+                        "surface-light": "#E8E6E1",
+                        "background-dark": "#121212",
+                        "surface-dark": "#1E1E1E",
+                        "border-light": "#DCDAD5",
+                        "border-dark": "#333333",
+                    },
+                    fontFamily: {
+                        display: ["'Playfair Display'", "serif"],
+                        sans: ["'Inter'", "sans-serif"],
+                        mono: ["'JetBrains Mono'", "monospace"],
+                    },
+                    borderRadius: {
+                        DEFAULT: "0.5rem",
+                        xl: "1rem",
+                        '2xl': "1.5rem",
+                        '3xl': "2rem",
+                    },
+                    boxShadow: {
+                        soft: "0 4px 20px -2px rgba(0, 0, 0, 0.05)",
+                        glow: "0 0 15px rgba(107, 142, 107, 0.3)",
+                    }
+                },
+            },
+        };
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .chat-bubble-ai {
+                @apply bg-surface-light dark:bg-surface-dark p-4 rounded-2xl rounded-tl-sm text-sm leading-relaxed shadow-sm border border-border-light dark:border-border-dark text-gray-700 dark:text-gray-300;
+            }
+            .chat-bubble-user {
+                @apply bg-[#D8D6D1] dark:bg-[#333] px-4 py-2 rounded-2xl rounded-tr-sm text-sm font-medium text-gray-800 dark:text-white;
+            }
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background-color: #D1D5DB; border-radius: 20px; }
+        .dark ::-webkit-scrollbar-thumb { background-color: #4B5563; }
+        @keyframes pulse-ring { 0% { transform: scale(0.8); opacity: 0.5; } 100% { transform: scale(2); opacity: 0; } }
+        .node-pulse::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1px solid currentColor; animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite; }
+        .agent-node { transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease; }
+        .agent-node.active { transform: scale(1.05); box-shadow: 0 0 15px rgba(107, 142, 107, 0.45); border-color: #6B8E6B; }
+        .agent-line { stroke: #6B8E6B; stroke-width: 1; opacity: 0.35; transition: opacity 0.2s ease, stroke-width 0.2s ease; }
+        .agent-line.active { opacity: 0.9; stroke-width: 2; }
+        .sentiment-glow-bullish { box-shadow: 0 18px 45px rgba(107, 142, 107, 0.18); }
+        .sentiment-glow-bearish { box-shadow: 0 18px 45px rgba(217, 119, 87, 0.25); }
+        .shimmer { background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent); background-size: 200% 100%; animation: shimmer 3s infinite; }
+        @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+        @keyframes spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .spin-slow { animation: spin-slow 2s linear infinite; }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-gray-800 dark:text-gray-200 font-sans h-screen flex overflow-hidden selection:bg-primary selection:text-white transition-colors duration-300">
+    <aside class="w-80 flex-shrink-0 flex flex-col border-r border-border-light dark:border-border-dark bg-[#F5F4F1] dark:bg-[#181818] h-full">
+        <div class="p-6 pb-4 border-b border-border-light dark:border-border-dark flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center text-white shadow-lg">
+                <span class="material-symbols-outlined text-xl">auto_awesome</span>
+            </div>
+            <div>
+                <h1 class="font-bold text-sm tracking-wide text-gray-900 dark:text-white">AI STRATEGIST</h1>
+                <p class="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-widest">Executive Assistant</p>
+            </div>
+        </div>
+        <div id="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-4">
+            <div class="chat-bubble-ai">
+                Good morning, Director. I've initialized the Multi-Agent Framework v2. Enter a ticker symbol to begin comprehensive analysis.
+            </div>
+            <div class="mt-auto space-y-2">
+                <p class="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Quick Commands</p>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="setQuickCommand('risk')" class="flex-shrink-0 px-3 py-1 rounded-full border border-border-light dark:border-border-dark text-xs hover:bg-gray-100 dark:hover:bg-gray-800 transition">Risk Profile</button>
+                    <button onclick="setQuickCommand('peers')" class="flex-shrink-0 px-3 py-1 rounded-full border border-border-light dark:border-border-dark text-xs hover:bg-gray-100 dark:hover:bg-gray-800 transition">Peer Analysis</button>
+                    <button onclick="setQuickCommand('projection')" class="flex-shrink-0 px-3 py-1 rounded-full border border-border-light dark:border-border-dark text-xs hover:bg-gray-100 dark:hover:bg-gray-800 transition">Projections</button>
+                </div>
+            </div>
+        </div>
+        <div class="p-4 bg-white dark:bg-[#181818] border-t border-border-light dark:border-border-dark">
+            <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-gray-500 mb-2">
+                <span>Mode</span>
+                <div class="bg-gray-200 dark:bg-gray-800 rounded-full p-0.5 flex">
+                    <button id="modeFastBtn" type="button" onclick="setAnalysisMode('fast')" class="px-3 py-0.5 bg-white dark:bg-gray-600 shadow-sm rounded-full text-gray-900 dark:text-white font-bold">Fast</button>
+                    <button id="modeDeepBtn" type="button" onclick="setAnalysisMode('deep')" class="px-3 py-0.5 text-gray-500 cursor-pointer hover:text-gray-700 dark:hover:text-gray-300">Deep</button>
+                </div>
+            </div>
+            <form id="tickerForm" class="relative">
+                <input id="tickerInput" class="w-full bg-surface-light dark:bg-surface-dark border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:ring-1 focus:ring-primary focus:border-primary outline-none text-gray-900 dark:text-white shadow-inner placeholder-gray-400 uppercase" placeholder="ENTER TICKER (EG., PLTR)" type="text" maxlength="10"/>
+                <button type="submit" class="absolute right-2 top-2 bottom-2 w-8 bg-[#A09D96] dark:bg-gray-600 hover:bg-gray-500 rounded-lg flex items-center justify-center text-white transition">
+                    <span class="material-symbols-outlined text-sm">arrow_upward</span>
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark p-6 lg:p-10 relative">
+        <header class="flex justify-between items-end mb-8 border-b border-border-light dark:border-border-dark pb-4">
+            <div>
+                <div class="flex items-center gap-3 mb-1">
+                    <h2 class="font-display text-2xl lg:text-3xl text-gray-900 dark:text-white">Executive Briefing: <span id="tickerDisplay" class="text-primary opacity-80 italic">---</span></h2>
+                </div>
+                <div class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-2">
+                    Consolidated Intelligence from Multi-Agent Framework v2
+                    <span id="modePill" class="bg-[#D8D6D1] dark:bg-gray-700 px-1.5 py-0.5 rounded text-[9px] font-bold text-gray-700 dark:text-gray-200 hidden">FAST</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-6">
+                <div class="text-right">
+                    <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-1">Global Sentiment</div>
+                    <div id="globalSentiment" class="text-primary font-serif italic text-lg font-medium">Awaiting Analysis</div>
+                </div>
+                <div class="flex gap-2 text-gray-400">
+                    <button id="historyBtn" class="hover:text-gray-800 dark:hover:text-white transition"><span class="material-symbols-outlined text-lg">history</span></button>
+                    <button class="hover:text-gray-800 dark:hover:text-white transition"><span class="material-symbols-outlined text-lg">settings</span></button>
+                    <button class="hover:text-gray-800 dark:hover:text-white transition"><span class="material-symbols-outlined text-lg">dark_mode</span></button>
+                </div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-12 gap-6">
+            <div id="heroPanel" class="col-span-12 lg:col-span-8 bg-surface-light dark:bg-surface-dark rounded-3xl p-8 shadow-soft border border-white dark:border-gray-800 relative overflow-hidden group">
+                <div class="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/4"></div>
+                <div id="heroLoading" class="relative z-10 flex flex-col items-center justify-center h-full text-sm text-gray-500">
+                    <div class="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mb-4"></div>
+                    Enter a ticker to begin analysis.
+                </div>
+                <div id="heroContent" class="hidden relative z-10">
+                    <div class="flex items-center gap-2 text-[#7D9078] mb-4 text-xs font-bold tracking-widest uppercase">
+                        <span class="material-symbols-outlined text-sm">verified_user</span>
+                        Consensus Recommendation
+                    </div>
+                    <h3 id="mainRecommendation" class="font-display text-4xl lg:text-5xl text-gray-900 dark:text-white mb-6 leading-tight">---</h3>
+                    <p id="mainSummary" class="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">---</p>
+                </div>
+                <div id="heroMetrics" class="hidden grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-gray-600 dark:text-gray-300 border-t border-gray-200 dark:border-gray-700 pt-6 mt-6">
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-gray-500 mb-1">Health Score</div>
+                        <div class="text-3xl font-bold text-gray-900 dark:text-white font-display"><span id="healthScore">--</span><span class="text-lg text-gray-400 font-sans font-normal">/100</span></div>
+                    </div>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-gray-500 mb-1">Time Horizon</div>
+                        <div id="timeHorizon" class="text-lg font-bold text-gray-900 dark:text-white">12-18 Months</div>
+                    </div>
+                    <div>
+                        <div class="text-[10px] uppercase tracking-wider text-gray-500 mb-1">Risk Rating</div>
+                        <div id="riskRating" class="text-lg font-bold text-gray-900 dark:text-white">--</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="sentimentPanel" class="col-span-12 lg:col-span-4 bg-surface-light dark:bg-surface-dark rounded-3xl p-6 shadow-soft border border-white dark:border-gray-800 flex flex-col justify-between items-center text-center relative">
+                <div class="text-[10px] uppercase tracking-widest text-gray-500 mb-4 w-full text-center">Sentiment Momentum</div>
+                <div class="relative w-40 h-40 flex items-center justify-center">
+                    <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                        <circle class="text-gray-200 dark:text-gray-700" cx="50" cy="50" fill="none" r="45" stroke="currentColor" stroke-width="10"></circle>
+                        <circle id="sentimentCircle" class="text-secondary transition-all duration-1000" cx="50" cy="50" fill="none" r="45" stroke="currentColor" stroke-dasharray="283" stroke-dashoffset="283" stroke-linecap="round" stroke-width="10"></circle>
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center">
+                        <span id="sentimentPercent" class="text-3xl font-bold font-display text-gray-900 dark:text-white">--%</span>
+                        <span id="sentimentLabel" class="text-[10px] font-bold text-primary uppercase tracking-widest mt-1">Neutral</span>
+                    </div>
+                </div>
+                <div class="w-full space-y-3 mt-6">
+                    <div class="flex justify-between items-center text-xs border-b border-gray-200 dark:border-gray-700 pb-2">
+                        <span class="text-gray-500">Financial Health</span>
+                        <span id="financialHealth" class="font-bold text-gray-900 dark:text-white">--</span>
+                    </div>
+                    <div class="w-full h-1 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                        <div id="healthBar" class="h-full w-0 bg-primary/70 transition-all duration-1000"></div>
+                    </div>
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="text-gray-500">Rule of 40</span>
+                        <span id="ruleOf40" class="font-bold text-gray-900 dark:text-white">--</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="agentNetworkPanel" class="col-span-12 bg-[#1A1A1A] text-white rounded-3xl p-1 shadow-soft overflow-hidden">
+                <div class="h-full w-full bg-gradient-to-br from-[#1A1A1A] to-[#0A0A0A] rounded-[22px] p-6 lg:p-8 relative">
+                    <div class="flex justify-between items-start mb-6 relative z-10">
+                        <div>
+                            <div class="flex items-center gap-2 text-primary mb-1">
+                                <span class="relative flex h-2 w-2">
+                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+                                    <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+                                </span>
+                                <span class="text-xs font-bold tracking-widest uppercase">Orchestrator Node Network</span>
+                            </div>
+                            <p class="text-gray-400 text-xs">Real-time agent collaboration &amp; consensus formation</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <span class="px-2 py-1 rounded bg-gray-800 border border-gray-700 text-[10px] text-gray-300">Active Nodes: 6</span>
+                            <span class="px-2 py-1 rounded bg-gray-800 border border-gray-700 text-[10px] text-gray-300">Latency: 12ms</span>
+                        </div>
+                    </div>
+
+                    <div class="h-64 relative w-full border border-white/5 rounded-xl bg-white/5 backdrop-blur-sm overflow-hidden">
+                        <div class="absolute inset-0" style="background-image: radial-gradient(rgba(255,255,255,0.1) 1px, transparent 1px); background-size: 20px 20px;"></div>
+                        <svg class="absolute inset-0 w-full h-full pointer-events-none opacity-80">
+                            <line id="line-orchestrator-gatherer" class="agent-line" x1="50%" y1="50%" x2="20%" y2="50%"></line>
+                            <line id="line-orchestrator-accountant" class="agent-line" x1="50%" y1="50%" x2="80%" y2="30%"></line>
+                            <line id="line-orchestrator-detective" class="agent-line" x1="50%" y1="50%" x2="20%" y2="80%"></line>
+                            <line id="line-orchestrator-skeptic" class="agent-line" x1="50%" y1="50%" x2="80%" y2="70%"></line>
+                            <line id="line-orchestrator-synthesizer" class="agent-line" x1="50%" y1="50%" x2="50%" y2="20%"></line>
+                        </svg>
+
+                        <div id="agent-orchestrator" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-10 text-center node-pulse text-white agent-node">
+                            <div class="w-16 h-16 bg-gradient-to-br from-primary to-green-900 rounded-full border-2 border-primary shadow-[0_0_30px_rgba(107,142,107,0.5)] flex items-center justify-center mb-2">
+                                <span class="material-symbols-outlined text-2xl">hub</span>
+                            </div>
+                            <span class="text-[10px] font-mono tracking-widest bg-black/50 px-2 py-0.5 rounded">CORE</span>
+                        </div>
+
+                        <div id="agent-gatherer" class="absolute top-[50%] left-[20%] transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center agent-node">
+                            <div class="w-10 h-10 bg-gray-800 rounded-full border border-gray-600 flex items-center justify-center text-accent shadow-lg mb-1">
+                                <span class="material-symbols-outlined text-sm">public</span>
+                            </div>
+                            <span class="text-[9px] uppercase text-gray-400">Gatherer</span>
+                        </div>
+                        <div id="agent-accountant" class="absolute top-[30%] left-[80%] transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center agent-node">
+                            <div class="w-10 h-10 bg-gray-800 rounded-full border border-gray-600 flex items-center justify-center text-blue-400 shadow-lg mb-1">
+                                <span class="material-symbols-outlined text-sm">calculate</span>
+                            </div>
+                            <span class="text-[9px] uppercase text-gray-400">Accountant</span>
+                        </div>
+                        <div id="agent-detective" class="absolute top-[80%] left-[20%] transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center agent-node">
+                            <div class="w-10 h-10 bg-gray-800 rounded-full border border-gray-600 flex items-center justify-center text-indigo-300 shadow-lg mb-1">
+                                <span class="material-symbols-outlined text-sm">manage_search</span>
+                            </div>
+                            <span class="text-[9px] uppercase text-gray-400">Detective</span>
+                        </div>
+                        <div id="agent-skeptic" class="absolute top-[70%] left-[80%] transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center agent-node">
+                            <div class="w-10 h-10 bg-gray-800 rounded-full border border-secondary flex items-center justify-center text-secondary shadow-lg mb-1">
+                                <span class="material-symbols-outlined text-sm">warning</span>
+                            </div>
+                            <span class="text-[9px] uppercase text-secondary">Skeptic</span>
+                        </div>
+                        <div id="agent-synthesizer" class="absolute top-[20%] left-[50%] transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center agent-node">
+                            <div class="w-10 h-10 bg-gray-800 rounded-full border border-gray-600 flex items-center justify-center text-primary shadow-lg mb-1">
+                                <span class="material-symbols-outlined text-sm">summarize</span>
+                            </div>
+                            <span class="text-[9px] uppercase text-gray-400">Synthesizer</span>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-4 border-t border-white/10 pt-4">
+                        <div>
+                            <div class="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Agent Activity</div>
+                            <div id="agentLog" class="text-xs text-gray-300 space-y-1 max-h-20 overflow-y-auto"></div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Progress</div>
+                            <div class="h-1.5 bg-gray-700 rounded-full overflow-hidden">
+                                <div id="progressBar" class="h-full w-0 bg-primary transition-all duration-500"></div>
+                            </div>
+                        </div>
+                        <div class="text-[10px] text-gray-500 uppercase tracking-wider">Signal Paths Highlighted on Active Node</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="growthPanel" class="col-span-12 md:col-span-6 bg-surface-light dark:bg-surface-dark rounded-3xl p-6 shadow-soft border border-white dark:border-gray-800">
+                <div class="flex items-center gap-2 mb-4 text-primary font-semibold">
+                    <span class="material-symbols-outlined">trending_up</span>
+                    <h4 class="text-sm uppercase tracking-wide">Growth Drivers</h4>
+                </div>
+                <div id="growthDrivers" class="space-y-4">
+                    <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-4 rounded-xl flex gap-4 items-start">
+                        <div class="w-8 h-8 rounded-full border border-gray-400 flex items-center justify-center flex-shrink-0 text-gray-600 dark:text-gray-300">
+                            <span class="material-symbols-outlined text-sm">monitoring</span>
+                        </div>
+                        <div>
+                            <h5 class="text-sm font-bold text-gray-900 dark:text-white">Analysis pending...</h5>
+                            <p class="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-relaxed">Awaiting agent outputs.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="skepticPanel" class="col-span-12 md:col-span-6 bg-surface-light dark:bg-surface-dark rounded-3xl p-6 shadow-soft border border-white dark:border-gray-800">
+                <div class="flex items-center gap-2 mb-4 text-secondary font-semibold">
+                    <span class="material-symbols-outlined">warning</span>
+                    <h4 class="text-sm uppercase tracking-wide">Skeptic's Corner</h4>
+                </div>
+                <div id="skepticContent" class="space-y-4">
+                    <div class="bg-[#EAE8E4] dark:bg-[#2A2A2A] p-4 rounded-xl flex gap-4 items-start">
+                        <div class="w-8 h-8 rounded-full border border-gray-400 flex items-center justify-center flex-shrink-0 text-gray-600 dark:text-gray-300">
+                            <span class="material-symbols-outlined text-sm">priority_high</span>
+                        </div>
+                        <div>
+                            <h5 class="text-sm font-bold text-gray-900 dark:text-white">Risk analysis pending...</h5>
+                            <p class="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-relaxed">Awaiting skeptic findings.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-span-12 bg-surface-light dark:bg-surface-dark rounded-3xl p-4 shadow-soft border border-white dark:border-gray-800 flex items-center justify-between text-xs text-gray-500">
+                <span>Data updated: <span id="dataTimestamp">--</span></span>
+                <span>Source: SEC Filings, FactSet, Proprietary Models</span>
+                <span class="flex items-center gap-1 text-primary"><span class="w-2 h-2 rounded-full bg-primary"></span> Live Connection</span>
+            </div>
+        </div>
+    </main>
+    <aside class="w-16 flex-shrink-0 bg-[#F5F4F1] dark:bg-[#181818] border-l border-border-light dark:border-border-dark flex flex-col items-center py-6 gap-8 text-gray-400">
+        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer relative group">
+            <span class="material-symbols-outlined">support_agent</span>
+            <span class="absolute right-0 top-0 w-2 h-2 rounded-full bg-secondary"></span>
+        </div>
+        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer group relative">
+            <span class="material-symbols-outlined">pie_chart</span>
+        </div>
+        <div class="p-2 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white transition cursor-pointer group relative">
+            <span class="material-symbols-outlined">grid_view</span>
+        </div>
+        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer group relative">
+            <span class="material-symbols-outlined">search</span>
+        </div>
+        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer group relative">
+            <span class="material-symbols-outlined">security</span>
+        </div>
+        <div class="flex-1"></div>
+        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer group relative">
+            <span class="material-symbols-outlined">description</span>
+        </div>
+        <div class="w-1 h-20 bg-gray-300 dark:bg-gray-700 rounded-full relative">
+            <div class="absolute bottom-0 w-full h-1/3 bg-[#D97757] rounded-full"></div>
+        </div>
+    </aside>
+
+    <div id="reportModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" onclick="closeReportModal()"></div>
+        <div class="absolute inset-6 bg-surface-light dark:bg-surface-dark rounded-3xl overflow-hidden flex flex-col shadow-soft">
+            <div class="p-6 border-b border-border-light dark:border-border-dark flex items-center justify-between">
+                <h2 class="font-display font-bold text-xl">Full Investment Memo</h2>
+                <button onclick="closeReportModal()" class="w-10 h-10 rounded-full bg-white/80 dark:bg-gray-700 flex items-center justify-center hover:bg-white transition-all">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+            <div id="reportContent" class="flex-1 overflow-y-auto p-8 prose prose-sm max-w-none"></div>
+        </div>
+    </div>
+
+    <div id="historyModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" onclick="closeHistoryModal()"></div>
+        <div class="absolute inset-y-6 right-6 left-6 lg:left-auto lg:w-[520px] bg-surface-light dark:bg-surface-dark rounded-3xl overflow-hidden flex flex-col shadow-soft">
+            <div class="p-6 border-b border-border-light dark:border-border-dark flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <span class="material-symbols-outlined text-primary">history</span>
+                    <h2 class="font-display font-bold text-lg">Run History</h2>
+                </div>
+                <button onclick="closeHistoryModal()" class="w-8 h-8 rounded-full bg-white/80 dark:bg-gray-700 flex items-center justify-center hover:bg-white transition-all" aria-label="Close history">
+                    <span class="material-symbols-outlined text-sm">close</span>
+                </button>
+            </div>
+            <div class="p-6 border-b border-border-light dark:border-border-dark">
+                <p class="text-sm text-gray-500">Select a prior run to view details or re-run analysis.</p>
+            </div>
+            <div id="historyList" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+        </div>
+    </div>
+
+    <div id="followUpModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" onclick="closeFollowUpModal()"></div>
+        <div class="absolute bottom-6 right-6 left-6 md:left-auto md:bottom-8 md:right-8 w-auto md:w-[500px] h-[70vh] md:h-[600px] bg-surface-light dark:bg-surface-dark rounded-3xl overflow-hidden flex flex-col shadow-soft">
+            <div class="p-6 border-b border-border-light dark:border-border-dark flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <span class="material-symbols-outlined text-primary">forum</span>
+                    <h2 class="font-display font-bold text-lg">Consensus Chamber</h2>
+                </div>
+                <button onclick="closeFollowUpModal()" class="w-8 h-8 rounded-full bg-white/80 dark:bg-gray-700 flex items-center justify-center hover:bg-white transition-all">
+                    <span class="material-symbols-outlined text-sm">close</span>
+                </button>
+            </div>
+            <div class="px-6 py-3 border-b border-border-light dark:border-border-dark flex gap-2">
+                <button onclick="selectAgent('synthesizer')" class="agent-btn px-3 py-1.5 rounded-full border border-primary/30 bg-primary/10 text-xs text-primary" data-agent="synthesizer">Synthesizer</button>
+                <button onclick="selectAgent('accountant')" class="agent-btn px-3 py-1.5 rounded-full border border-border-light dark:border-border-dark bg-white/70 text-xs" data-agent="accountant">Accountant</button>
+                <button onclick="selectAgent('detective')" class="agent-btn px-3 py-1.5 rounded-full border border-border-light dark:border-border-dark bg-white/70 text-xs" data-agent="detective">Detective</button>
+                <button onclick="selectAgent('skeptic')" class="agent-btn px-3 py-1.5 rounded-full border border-border-light dark:border-border-dark bg-white/70 text-xs" data-agent="skeptic">Skeptic</button>
+            </div>
+            <div id="followUpChat" class="flex-1 overflow-y-auto p-6 space-y-4">
+                <p class="text-gray-500 text-sm text-center">Ask the agents for clarification or challenge their analysis.</p>
+            </div>
+            <div class="p-4 bg-white dark:bg-[#181818] border-t border-border-light dark:border-border-dark">
+                <form id="followUpForm" class="relative">
+                    <input id="followUpInput" class="w-full bg-surface-light dark:bg-surface-dark border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-3 text-sm focus:ring-1 focus:ring-primary focus:border-primary outline-none text-gray-900 dark:text-white shadow-inner" placeholder="Ask a follow-up question..." type="text"/>
+                    <button type="submit" class="absolute right-2 top-2 bottom-2 w-8 bg-[#A09D96] dark:bg-gray-600 hover:bg-gray-500 rounded-lg flex items-center justify-center text-white transition">
+                        <span class="material-symbols-outlined text-sm">send</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="/static/app.js"></script>
+</body>
+</html>
