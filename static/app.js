@@ -18,15 +18,22 @@
         const leftSidebar = document.getElementById('leftSidebar');
         const rightSidebar = document.getElementById('rightSidebar');
         const agentLog = document.getElementById('agentLog');
+        const agentScopeModal = document.getElementById('agentScopeModal');
+        const agentScopeTitle = document.getElementById('agentScopeTitle');
+        const agentScopeSubtitle = document.getElementById('agentScopeSubtitle');
+        const agentScopeBody = document.getElementById('agentScopeBody');
+        let agentScopeTimer = null;
+        const heroSpinner = document.getElementById('heroSpinner');
+        const heroLoadingText = document.getElementById('heroLoadingText');
 
         // Agent colors for status
         const agentColors = {
-            orchestrator: '#ec4899',
-            gatherer: '#6366f1',
-            accountant: '#3b82f6',
-            detective: '#06b6d4',
-            skeptic: '#f97316',
-            synthesizer: '#10b981'
+            orchestrator: '#6B8E6B',
+            gatherer: '#D6AD60',
+            accountant: '#3B82F6',
+            detective: '#06B6D4',
+            skeptic: '#D97757',
+            synthesizer: '#6B8E6B'
         };
 
         const agentLineMap = {
@@ -37,11 +44,47 @@
             synthesizer: 'line-orchestrator-synthesizer'
         };
 
+        const agentScopeData = {
+            orchestrator: {
+                title: 'Orchestrator Core',
+                subtitle: 'Command & Coordination',
+                body: 'Directs the multi-agent workflow, assigns tasks, reconciles conflicting signals, and keeps the analysis on-time and aligned with the selected depth.'
+            },
+            gatherer: {
+                title: 'Gatherer',
+                subtitle: 'Market & Filings Intake',
+                body: 'Collects filings, earnings transcripts, market news, and peer benchmarks to build the evidence base for the rest of the team.'
+            },
+            accountant: {
+                title: 'Accountant',
+                subtitle: 'Financial Diagnostics',
+                body: 'Normalizes financial statements, computes ratios and cash-flow integrity checks, and surfaces efficiency and durability metrics.'
+            },
+            detective: {
+                title: 'Detective',
+                subtitle: 'Signals & Anomalies',
+                body: 'Hunts for unusual shifts, competitive signals, and operational anomalies to explain performance inflections.'
+            },
+            skeptic: {
+                title: "Skeptic",
+                subtitle: 'Risk & Bear Case',
+                body: 'Stress-tests assumptions, enumerates downside scenarios, and flags evidence that could invalidate the base thesis.'
+            },
+            synthesizer: {
+                title: 'Synthesizer',
+                subtitle: 'Narrative & Thesis',
+                body: 'Compiles the consensus memo, aligns the evidence with the recommendation, and crafts the executive summary.'
+            }
+        };
+
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
             tickerForm.addEventListener('submit', handleTickerSubmit);
             document.getElementById('followUpForm').addEventListener('submit', handleFollowUpSubmit);
             document.getElementById('historyBtn').addEventListener('click', openHistoryModal);
+            document.querySelectorAll('.agent-menu-item').forEach((btn) => {
+                btn.addEventListener('click', () => openAgentScope(btn.dataset.agent));
+            });
 
             // Mobile drawers
             document.getElementById('openLeftSidebar')?.addEventListener('click', () => openDrawer('left'));
@@ -50,6 +93,7 @@
 
             // Defaults
             setAnalysisMode('deep');
+            loadLastRun();
 
             // Escape to close overlays/modals
             document.addEventListener('keydown', (e) => {
@@ -58,6 +102,7 @@
                 closeReportModal();
                 closeHistoryModal();
                 closeDrawers();
+                closeAgentScope();
             });
         });
 
@@ -116,6 +161,7 @@
                 el.classList.remove('active');
             });
             document.querySelectorAll('.agent-line').forEach(line => line.classList.remove('active'));
+            document.querySelectorAll('.agent-menu-item').forEach(item => item.classList.remove('agent-menu-active'));
             if (agentLog) {
                 agentLog.innerHTML = '';
             }
@@ -128,6 +174,13 @@
             document.getElementById('heroContent').classList.add('hidden');
             document.getElementById('heroMetrics').classList.add('hidden');
             document.getElementById('heroPanel').classList.remove('sentiment-glow-bullish', 'sentiment-glow-bearish');
+            if (heroSpinner) {
+                heroSpinner.classList.add('animate-spin');
+                heroSpinner.classList.remove('border-primary/40');
+            }
+            if (heroLoadingText) {
+                heroLoadingText.textContent = 'Running analysis...';
+            }
             
             document.getElementById('globalSentiment').textContent = 'Analyzing...';
             document.getElementById('globalSentiment').className = 'text-primary font-serif italic text-lg font-medium';
@@ -241,6 +294,11 @@
                 }
             }
 
+            setAgentMenuActive(agent, true);
+            if (status === 'complete') {
+                setTimeout(() => setAgentMenuActive(agent, false), 1200);
+            }
+
             // Highlight connection lines from orchestrator
             const lineId = agentLineMap[agent];
             const lineEl = lineId ? document.getElementById(lineId) : null;
@@ -269,8 +327,97 @@
             }
         }
 
+        function setAgentMenuActive(agent, active) {
+            const btn = document.getElementById(`agent-menu-${agent}`);
+            if (!btn) return;
+            btn.classList.toggle('agent-menu-active', active);
+        }
+
+        function openAgentScope(agent) {
+            if (!agentScopeModal) return;
+            const data = agentScopeData[agent] || { title: 'Agent', subtitle: 'Scope', body: 'Scope details will appear here.' };
+            if (agentScopeTitle) agentScopeTitle.textContent = data.title;
+            if (agentScopeSubtitle) agentScopeSubtitle.textContent = data.subtitle;
+            if (agentScopeBody) agentScopeBody.textContent = data.body;
+
+            agentScopeModal.classList.add('open');
+            if (agentScopeTimer) clearTimeout(agentScopeTimer);
+            agentScopeTimer = setTimeout(() => closeAgentScope(), 7000);
+        }
+
+        function closeAgentScope() {
+            if (!agentScopeModal) return;
+            agentScopeModal.classList.remove('open');
+            if (agentScopeTimer) clearTimeout(agentScopeTimer);
+        }
+
+        async function loadLastRun() {
+            try {
+                const res = await fetch('/api/history?limit=1');
+                if (!res.ok) throw new Error('History unavailable');
+                const runs = await res.json();
+
+                if (!Array.isArray(runs) || runs.length === 0) {
+                    setIdleState('Ready for analysis. No prior runs yet.');
+                    return;
+                }
+
+                const lastRun = runs[0];
+                const detailsRes = await fetch(`/api/history/${lastRun.id}`);
+                const details = await detailsRes.json();
+                if (!detailsRes.ok || details?.error) {
+                    setIdleState('Ready for analysis.');
+                    return;
+                }
+
+                const data = {
+                    ticker: details.ticker,
+                    health_score: details.health_score ?? 50,
+                    computed_metrics: {},
+                    forensic_flags: [],
+                    qualitative_report: '',
+                    bear_thesis: '',
+                    final_verdict: details.final_report || 'No report stored for this run.',
+                    run_date: details.run_date,
+                    run_time: details.run_time,
+                    verdict: details.verdict,
+                    mode: details.mode
+                };
+
+                state.currentTicker = details.ticker;
+                state.analysisData = data;
+                tickerDisplay.textContent = details.ticker;
+
+                const modePill = document.getElementById('modePill');
+                if (modePill && details.mode) {
+                    modePill.classList.remove('hidden');
+                    modePill.textContent = details.mode.toUpperCase();
+                }
+
+                const normalizedMode = String(details.mode || '').toLowerCase();
+                if (normalizedMode === 'fast' || normalizedMode === 'deep') {
+                    setAnalysisMode(normalizedMode);
+                }
+
+                handleAnalysisComplete(data, { silent: true });
+            } catch (e) {
+                setIdleState('Ready for analysis.');
+            }
+        }
+
+        function setIdleState(message) {
+            if (heroSpinner) {
+                heroSpinner.classList.remove('animate-spin');
+                heroSpinner.classList.add('border-primary/40');
+            }
+            if (heroLoadingText && message) {
+                heroLoadingText.textContent = message;
+            }
+        }
+
         // Handle analysis complete
-        function handleAnalysisComplete(data) {
+        function handleAnalysisComplete(data, options = {}) {
+            const { silent = false } = options;
             state.analysisData = data;
             
             // Update hero panel
@@ -345,19 +492,27 @@
 
             const ts = document.getElementById('dataTimestamp');
             if (ts) {
-                const now = new Date();
-                ts.textContent = now.toLocaleString();
+                if (data.run_date || data.run_time) {
+                    ts.textContent = `${data.run_date || ''} ${data.run_time || ''}`.trim();
+                } else {
+                    const now = new Date();
+                    ts.textContent = now.toLocaleString();
+                }
             }
 
-            // Final chat message
-            addChatMessage('ai', `
-                Analysis complete for <span class="text-gray-900 dark:text-white font-bold">${state.currentTicker}</span>. 
-                Health Score: <span class="text-primary font-bold">${healthScore}/100</span>. 
-                <button onclick="openReportModal()" class="text-primary underline">View full memo →</button>
-            `);
+            if (!silent) {
+                // Final chat message
+                addChatMessage('ai', `
+                    Analysis complete for <span class="text-gray-900 dark:text-white font-bold">${state.currentTicker}</span>. 
+                    Health Score: <span class="text-primary font-bold">${healthScore}/100</span>. 
+                    <button onclick="openReportModal()" class="text-primary underline">View full memo →</button>
+                `);
+            }
 
             // Store for follow-up
-            state.chatHistory = [];
+            if (!silent) {
+                state.chatHistory = [];
+            }
         }
 
         // Extract verdict from final report

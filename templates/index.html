@@ -61,6 +61,15 @@
         .agent-node.active { transform: scale(1.05); box-shadow: 0 0 15px rgba(107, 142, 107, 0.45); border-color: #6B8E6B; }
         .agent-line { stroke: #6B8E6B; stroke-width: 1; opacity: 0.35; transition: opacity 0.2s ease, stroke-width 0.2s ease; }
         .agent-line.active { opacity: 0.9; stroke-width: 2; }
+        @keyframes ping-soft { 0% { transform: scale(0.85); opacity: 0.6; } 70% { transform: scale(1.6); opacity: 0; } 100% { opacity: 0; } }
+        .agent-menu-item { transition: transform 0.2s ease, color 0.2s ease, background-color 0.2s ease; }
+        .agent-menu-item.agent-menu-active { transform: translateX(-2px); }
+        .agent-menu-item .agent-menu-status { background-color: #6B7280; }
+        .agent-menu-item .agent-menu-ping { background-color: var(--agent-color); opacity: 0; }
+        .agent-menu-item.agent-menu-active .agent-menu-status { background-color: var(--agent-color); box-shadow: 0 0 8px color-mix(in srgb, var(--agent-color) 70%, transparent); }
+        .agent-menu-item.agent-menu-active .agent-menu-ping { opacity: 0.75; animation: ping-soft 1.6s cubic-bezier(0,0,0.2,1) infinite; }
+        #agentScopeModal.open { opacity: 1; pointer-events: auto; }
+        #agentScopeModal.open #agentScopeCard { opacity: 1; transform: translateY(0); }
         .sentiment-glow-bullish { box-shadow: 0 18px 45px rgba(107, 142, 107, 0.18); }
         .sentiment-glow-bearish { box-shadow: 0 18px 45px rgba(217, 119, 87, 0.25); }
         .shimmer { background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent); background-size: 200% 100%; animation: shimmer 3s infinite; }
@@ -138,8 +147,8 @@
             <div id="heroPanel" class="col-span-12 lg:col-span-8 bg-surface-light dark:bg-surface-dark rounded-3xl p-8 shadow-soft border border-white dark:border-gray-800 relative overflow-hidden group">
                 <div class="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/4"></div>
                 <div id="heroLoading" class="relative z-10 flex flex-col items-center justify-center h-full text-sm text-gray-500">
-                    <div class="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mb-4"></div>
-                    Enter a ticker to begin analysis.
+                    <div id="heroSpinner" class="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mb-4"></div>
+                    <p id="heroLoadingText">Enter a ticker to begin analysis.</p>
                 </div>
                 <div id="heroContent" class="hidden relative z-10">
                     <div class="flex items-center gap-2 text-[#7D9078] mb-4 text-xs font-bold tracking-widest uppercase">
@@ -319,31 +328,110 @@
             </div>
         </div>
     </main>
-    <aside class="w-16 flex-shrink-0 bg-[#F5F4F1] dark:bg-[#181818] border-l border-border-light dark:border-border-dark flex flex-col items-center py-6 gap-8 text-gray-400">
-        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer relative group">
-            <span class="material-symbols-outlined">support_agent</span>
-            <span class="absolute right-0 top-0 w-2 h-2 rounded-full bg-secondary"></span>
-        </div>
-        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer group relative">
-            <span class="material-symbols-outlined">pie_chart</span>
-        </div>
-        <div class="p-2 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white transition cursor-pointer group relative">
-            <span class="material-symbols-outlined">grid_view</span>
-        </div>
-        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer group relative">
-            <span class="material-symbols-outlined">search</span>
-        </div>
-        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer group relative">
-            <span class="material-symbols-outlined">security</span>
+    <aside class="w-20 flex-shrink-0 bg-[#F5F4F1] dark:bg-[#181818] border-l border-border-light dark:border-border-dark flex flex-col items-center py-6 text-gray-400">
+        <div class="text-[9px] uppercase tracking-[0.3em] text-gray-400 mb-4">Agents</div>
+        <div class="flex flex-col items-center gap-4">
+            <button id="agent-menu-orchestrator" data-agent="orchestrator" style="--agent-color:#6B8E6B" class="agent-menu-item flex flex-col items-center gap-1 text-gray-400 hover:text-primary transition">
+                <div class="relative">
+                    <div class="w-11 h-11 rounded-full bg-gradient-to-br from-primary to-green-900 border border-primary/60 flex items-center justify-center text-white shadow-[0_0_20px_rgba(107,142,107,0.4)]">
+                        <span class="material-symbols-outlined text-lg">hub</span>
+                    </div>
+                    <span class="absolute -top-1 -right-1 flex h-3 w-3">
+                        <span class="agent-menu-ping absolute inline-flex h-full w-full rounded-full"></span>
+                        <span class="agent-menu-status relative inline-flex rounded-full h-3 w-3"></span>
+                    </span>
+                </div>
+                <span class="text-[9px] uppercase tracking-widest">Core</span>
+            </button>
+
+            <button id="agent-menu-gatherer" data-agent="gatherer" style="--agent-color:#D6AD60" class="agent-menu-item flex flex-col items-center gap-1 text-gray-400 hover:text-accent transition">
+                <div class="relative">
+                    <div class="w-10 h-10 rounded-full bg-gray-800 border border-gray-600 flex items-center justify-center text-accent">
+                        <span class="material-symbols-outlined text-sm">public</span>
+                    </div>
+                    <span class="absolute -top-1 -right-1 flex h-3 w-3">
+                        <span class="agent-menu-ping absolute inline-flex h-full w-full rounded-full"></span>
+                        <span class="agent-menu-status relative inline-flex rounded-full h-3 w-3"></span>
+                    </span>
+                </div>
+                <span class="text-[9px] uppercase tracking-widest">Gather</span>
+            </button>
+
+            <button id="agent-menu-accountant" data-agent="accountant" style="--agent-color:#3B82F6" class="agent-menu-item flex flex-col items-center gap-1 text-gray-400 hover:text-blue-400 transition">
+                <div class="relative">
+                    <div class="w-10 h-10 rounded-full bg-gray-800 border border-gray-600 flex items-center justify-center text-blue-400">
+                        <span class="material-symbols-outlined text-sm">calculate</span>
+                    </div>
+                    <span class="absolute -top-1 -right-1 flex h-3 w-3">
+                        <span class="agent-menu-ping absolute inline-flex h-full w-full rounded-full"></span>
+                        <span class="agent-menu-status relative inline-flex rounded-full h-3 w-3"></span>
+                    </span>
+                </div>
+                <span class="text-[9px] uppercase tracking-widest">Acct</span>
+            </button>
+
+            <button id="agent-menu-detective" data-agent="detective" style="--agent-color:#06B6D4" class="agent-menu-item flex flex-col items-center gap-1 text-gray-400 hover:text-cyan-300 transition">
+                <div class="relative">
+                    <div class="w-10 h-10 rounded-full bg-gray-800 border border-gray-600 flex items-center justify-center text-cyan-300">
+                        <span class="material-symbols-outlined text-sm">manage_search</span>
+                    </div>
+                    <span class="absolute -top-1 -right-1 flex h-3 w-3">
+                        <span class="agent-menu-ping absolute inline-flex h-full w-full rounded-full"></span>
+                        <span class="agent-menu-status relative inline-flex rounded-full h-3 w-3"></span>
+                    </span>
+                </div>
+                <span class="text-[9px] uppercase tracking-widest">Detect</span>
+            </button>
+
+            <button id="agent-menu-skeptic" data-agent="skeptic" style="--agent-color:#D97757" class="agent-menu-item flex flex-col items-center gap-1 text-gray-400 hover:text-secondary transition">
+                <div class="relative">
+                    <div class="w-10 h-10 rounded-full bg-gray-800 border border-secondary flex items-center justify-center text-secondary">
+                        <span class="material-symbols-outlined text-sm">warning</span>
+                    </div>
+                    <span class="absolute -top-1 -right-1 flex h-3 w-3">
+                        <span class="agent-menu-ping absolute inline-flex h-full w-full rounded-full"></span>
+                        <span class="agent-menu-status relative inline-flex rounded-full h-3 w-3"></span>
+                    </span>
+                </div>
+                <span class="text-[9px] uppercase tracking-widest">Skeptic</span>
+            </button>
+
+            <button id="agent-menu-synthesizer" data-agent="synthesizer" style="--agent-color:#6B8E6B" class="agent-menu-item flex flex-col items-center gap-1 text-gray-400 hover:text-primary transition">
+                <div class="relative">
+                    <div class="w-10 h-10 rounded-full bg-gray-800 border border-gray-600 flex items-center justify-center text-primary">
+                        <span class="material-symbols-outlined text-sm">summarize</span>
+                    </div>
+                    <span class="absolute -top-1 -right-1 flex h-3 w-3">
+                        <span class="agent-menu-ping absolute inline-flex h-full w-full rounded-full"></span>
+                        <span class="agent-menu-status relative inline-flex rounded-full h-3 w-3"></span>
+                    </span>
+                </div>
+                <span class="text-[9px] uppercase tracking-widest">Synth</span>
+            </button>
         </div>
         <div class="flex-1"></div>
-        <div class="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-primary transition cursor-pointer group relative">
-            <span class="material-symbols-outlined">description</span>
-        </div>
+        <div class="text-[9px] uppercase tracking-[0.3em] text-gray-400 mb-3">Live</div>
         <div class="w-1 h-20 bg-gray-300 dark:bg-gray-700 rounded-full relative">
             <div class="absolute bottom-0 w-full h-1/3 bg-[#D97757] rounded-full"></div>
         </div>
     </aside>
+
+    <div id="agentScopeModal" class="fixed inset-0 z-50 opacity-0 pointer-events-none transition-opacity duration-300">
+        <div class="absolute inset-0 bg-black/30 backdrop-blur-sm" onclick="closeAgentScope()"></div>
+        <div id="agentScopeCard" class="absolute right-6 top-24 w-[320px] bg-[#F7F3EA] dark:bg-[#1F1B17] text-gray-900 dark:text-gray-100 border border-[#D8C9B5] dark:border-[#3B332B] rounded-3xl p-6 shadow-2xl opacity-0 translate-y-3 transition-all duration-300">
+            <div class="flex items-start justify-between mb-4">
+                <div>
+                    <div id="agentScopeTitle" class="font-display text-xl text-gray-900 dark:text-white">Agent</div>
+                    <div id="agentScopeSubtitle" class="text-[10px] uppercase tracking-widest text-gray-500 dark:text-gray-400">Scope</div>
+                </div>
+                <button onclick="closeAgentScope()" class="w-8 h-8 rounded-full bg-white/80 dark:bg-gray-700 flex items-center justify-center hover:bg-white transition-all">
+                    <span class="material-symbols-outlined text-sm">close</span>
+                </button>
+            </div>
+            <div id="agentScopeBody" class="text-sm leading-relaxed text-gray-700 dark:text-gray-300"></div>
+            <div class="mt-5 text-[10px] uppercase tracking-widest text-gray-500 dark:text-gray-400">Museum placard</div>
+        </div>
+    </div>
 
     <div id="reportModal" class="fixed inset-0 z-50 hidden">
         <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" onclick="closeReportModal()"></div>
